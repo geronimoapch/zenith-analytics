@@ -338,6 +338,8 @@ function attribute(x) {
   const ov = (settings.leadOverrides || {})[String(x.id)];
   if (ov && ov.platform) return { src: MANUAL_SRC[ov.platform] || (ov.platform === 'Google' ? S.GOOGLE : ov.platform === 'Meta' ? S.META : ov.platform), utm: x.utm, rule: 'ручная правка сделки' };
   if (x.own && x.own.src !== S.SITEUNK) return { src: x.own.src, utm: x.utm, rule: x.own.rule };
+  // Клиент уже покупал, а у заявки нет своей рекламной метки: повторный, старую историю не берём
+  if (isRepeat(x)) return { src: S.REPEAT, utm: null, rule: 'клиент уже покупал' };
   const prior = itemsOf(x).filter((it) => it.own && it.created <= x.created).sort((p, q) => (p.created < q.created ? 1 : -1))[0];
   if (prior) return { src: prior.own, utm: prior.utm, rule: 'история клиента: ранее была метка' };
   const c = ctCard.get(okId(x.contact) || '');
@@ -345,7 +347,6 @@ function attribute(x) {
   if (cs && REAL.has(cs.src)) return { src: cs.src, utm: c.utm, rule: 'метки в карточке контакта' };
   const bx = sourceByBitrix(x.sourceName);
   if (bx) return { src: bx, utm: null, rule: 'источник выбран в Битриксе' };
-  if (isRepeat(x)) return { src: S.REPEAT, utm: null, rule: 'клиент уже покупал' };
   if (x.own) return { src: S.SITEUNK, utm: x.utm, rule: x.own.rule };
   return { src: S.NONE, utm: null, rule: 'меток нет нигде' };
 }
@@ -432,6 +433,7 @@ leads.forEach((x) => {
   byContact.get(x.contact).push(x);
 });
 byContact.forEach((arr) => arr.sort((p, q) => (p.created < q.created ? -1 : 1)));
+const minusDays = (iso, k) => { const d = new Date(day(iso) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - k); return d.toISOString().slice(0, 10); };
 const plusOneDay = (iso) => { const d = new Date(day(iso) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
 const stagesSales = {};
 const payList = [];
@@ -440,7 +442,7 @@ const histSrc = new Map();
 bxHistory.rows.forEach((x) => { if (x.contact && x.sourceName && !histSrc.has(String(x.contact))) histSrc.set(String(x.contact), x.sourceName); });
 const allByContact = new Map();
 leads.forEach((x) => { if (!x.contact) return; if (!allByContact.has(x.contact)) allByContact.set(x.contact, []); allByContact.get(x.contact).push(x); });
-const pay = { total: 0, viaContact: 0, viaOwnUtm: 0, viaHistory: 0, viaContactUtm: 0, unknown: 0, noContact: 0 };
+const pay = { total: 0, viaContact: 0, viaOwnUtm: 0, viaHistory: 0, viaContactUtm: 0, repeat: 0, unknown: 0, noContact: 0 };
 
 bxSales.rows.forEach((s) => {
   stagesSales[s.stage] = (stagesSales[s.stage] || 0) + 1;
@@ -451,14 +453,25 @@ bxSales.rows.forEach((s) => {
   let platform = null, camp = NO_CAMPAIGN, site = '', m = '', n = '';
   const cands = s.contact ? byContact.get(s.contact) : null;
   if (!s.contact) pay.noContact++;
+  // Повторная продажа (клиент уже покупал): берём только свежую заявку с меткой (за 60 дней до сделки), иначе «Повторный клиент»
+  const rep = isRepeat(s);
   if (cands && cands.length) {
     const limit = plusOneDay(s.created);
-    const first = cands.find((x) => x.day <= limit) || null;
+    const from = minusDays(s.created, 60);
+    const first = rep
+      ? cands.filter((x) => x.day <= limit && x.day >= from).slice(-1)[0] || null
+      : cands.find((x) => x.day <= limit) || null;
     if (first) { platform = first.eff; camp = first.family; site = first.site || ''; m = first.m; n = first.n; pay.viaContact++; }
   }
   if (!platform) {
     const o = own(s);
     if (o) { platform = o; camp = HAS_API.has(o) ? utmFamily(o, s.utm.campaign) : dirOf(s.utm.campaign) || NO_DIR; site = siteOfText([s.utm.campaign, s.utm.content].join(' ')); pay.viaOwnUtm++; }
+  }
+  if (!platform && rep) {
+    const c = ctCard.get(okId(s.contact) || '');
+    const ls = allByContact.get(s.contact) || [];
+    const srcName = s.sourceName || (ls.find((x) => x.sourceName) || {}).sourceName || (c && c.sourceName) || histSrc.get(String(s.contact)) || '';
+    platform = S.REPEAT; camp = channelOf(srcName); n = dirOf(s.title) || ''; pay.repeat++;
   }
   if (!platform) {
     const pool = itemsOf(s).filter((it) => it.own && day(it.created) <= payDay).sort((a, b) => (a.created < b.created ? -1 : 1));
