@@ -62,6 +62,17 @@ async function getStages() {
 
 // Справочник источников: SOURCE_ID -> название («Звонок», «Wapi …» и т.п.)
 // Справочник типов сделки: TYPE_ID -> название («Повторная сделка» и т.п.)
+// Поле сделки «Тип покрытия» (множественный список). Менеджеры заполняют его в воронке продаж с ноября 2026.
+const COVER_FIELD = 'UF_CRM_1554536813864';
+async function getCoverTypes() {
+  const map = {};
+  try {
+    const d = await call('crm.deal.fields', {});
+    ((d.result || {})[COVER_FIELD] || {}).items?.forEach((i) => { map[i.ID] = i.VALUE; });
+  } catch (e) { console.log('Битрикс: справочник «Тип покрытия» не получен: ' + e.message); }
+  return map;
+}
+
 async function getTypes() {
   const map = {};
   try {
@@ -134,7 +145,7 @@ async function listDeals(categoryId, from) {
   const select = [
     'ID', 'TITLE', 'STAGE_ID', 'CATEGORY_ID', 'DATE_CREATE', 'DATE_MODIFY', 'CLOSEDATE', 'OPPORTUNITY',
     'CONTACT_ID', 'COMPANY_ID', 'TYPE_ID', 'SOURCE_ID', 'SOURCE_DESCRIPTION',
-    'UTM_SOURCE', 'UTM_MEDIUM', 'UTM_CAMPAIGN', 'UTM_CONTENT', 'UTM_TERM',
+    'UTM_SOURCE', 'UTM_MEDIUM', 'UTM_CAMPAIGN', 'UTM_CONTENT', 'UTM_TERM', COVER_FIELD,
   ];
   const out = [];
   let start = 0;
@@ -185,6 +196,7 @@ async function main() {
   const sales = await listDeals(saleCat.id, from);
   const sources = await getSources();
   const types = await getTypes();
+  const cover = await getCoverTypes();
   const stageName = (id) => stages[id] || id;
   const shape = (x) => ({
     id: x.ID,
@@ -199,6 +211,7 @@ async function main() {
     source: x.SOURCE_ID || '',
     sourceName: sources[x.SOURCE_ID] || x.SOURCE_ID || '',
     type: types[x.TYPE_ID] || x.TYPE_ID || '',
+    ptype: [].concat(x[COVER_FIELD] || []).filter(Boolean).map((v) => cover[v] || String(v)),
     company: x.COMPANY_ID && x.COMPANY_ID !== '0' ? x.COMPANY_ID : null,
     utm: { source: x.UTM_SOURCE || '', medium: x.UTM_MEDIUM || '', campaign: x.UTM_CAMPAIGN || '', content: x.UTM_CONTENT || '', term: x.UTM_TERM || '' },
   });
