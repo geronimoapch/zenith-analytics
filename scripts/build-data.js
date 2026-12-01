@@ -26,6 +26,7 @@ const rawFile = (n, fb) => {
 const google = rawFile('google-ads.json', { rows: [] });
 // Если Google не выгрузился (например, истёк токен), расход Google берём из прошлого data.json
 const googleMissing = !fs.existsSync(path.join(rawDir, 'google-ads.json'));
+const metaMissing = !fs.existsSync(path.join(rawDir, 'meta-ads.json'));
 const prevData = (() => { try { return JSON.parse(fs.readFileSync(path.join(root, 'data', 'data.json'), 'utf8')); } catch (e) { return null; } })();
 const meta = rawFile('meta-ads.json', { rows: [] });
 const yandex = rawFile('yandex-direct.json', { rows: [] });
@@ -259,6 +260,15 @@ if (googleMissing && prevData) {
   googleStale = true;
   prevData.rows.filter((r) => (r.p === 'Google' || r.p === S.GOOGLE) && (r.sp || r.usd)).forEach((r) => {
     const b = bucket(r.d, S.GOOGLE, r.c, r.s !== undefined ? r.s : siteOfText(r.c), '', r.n || famDir(r.c, ''));
+    b.sp += r.sp; b.spn += r.spn || 0; b.usd += r.usd || 0; b.cl += r.cl; b.im += r.im; b.cv += r.cv;
+  });
+}
+// Если Meta не выгрузилась (например, истёк токен), расход Meta берём из прошлого data.json
+let metaStale = false;
+if (metaMissing && prevData) {
+  metaStale = true;
+  prevData.rows.filter((r) => (r.p === 'Meta' || r.p === S.META) && (r.sp || r.usd)).forEach((r) => {
+    const b = bucket(r.d, S.META, r.c, r.s !== undefined ? r.s : siteOfText(r.c), '', r.n || famDir(r.c, ''));
     b.sp += r.sp; b.spn += r.spn || 0; b.usd += r.usd || 0; b.cl += r.cl; b.im += r.im; b.cv += r.cv;
   });
 }
@@ -568,6 +578,7 @@ const output = {
   quals: qualList.sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : Number(b.id) - Number(a.id))),
   diagnostics: {
     googleStale,
+    metaStale,
     rules: top(ruleStats, 30),
     siteRules: top(siteStats, 20),
     cover: coverStats,
