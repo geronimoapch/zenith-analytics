@@ -389,6 +389,10 @@ async function init(){
     const u = document.getElementById('updated');
     u.innerHTML += ' · <b class="bad">Google не обновляется (истёк доступ), расход Google взят из прошлой выгрузки</b>';
   }
+  if (DATA.diagnostics && DATA.diagnostics.metaStale) {
+    const u = document.getElementById('updated');
+    u.innerHTML += ' · <b class="bad">Meta не обновляется (истёк токен), расход Meta взят из прошлой выгрузки</b>';
+  }
   document.querySelectorAll('[data-site]').forEach((b) => b.onclick = () => {
     site = b.dataset.site;
     document.querySelectorAll('[data-site]').forEach((x) => x.classList.toggle('on', x === b));
