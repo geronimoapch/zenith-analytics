@@ -110,6 +110,24 @@ const DIRS = [
 const dirOf = (t) => { const s = String(t || '').toLowerCase(); if (/кмс|kms|ремаркет|remarket/.test(s)) return 'Все направления'; for (const [re, d] of DIRS) if (re.test(s)) return d; return ''; };
 const NO_DIR = 'не определено';
 
+// «Тип покрытия» из сделки продажи (заполняют менеджеры) -> направление.
+// Если отмечено несколько типов, берём первый по порядку ниже (узкое направление важнее общего ЛКМ).
+const COVER_DIRS = [
+  [/огнез/, 'Огнезащита'],
+  [/антикор/, 'Антикор'],
+  [/пол/, 'Полы'],
+  [/гидроиз/, 'Гидроизоляция'],
+  [/краск|эмал|лак|грунт|термост|теплоизол|разметк|смывк|ржавч|шпакл/, 'ЛКМ'],
+  [/растворит/, 'Растворители'],
+  [/пена|герметик/, 'Пена и герметики'],
+  [/эмульс|друг/, 'Прочее'],
+];
+const dirOfCover = (arr) => {
+  const ts = (arr || []).map((v) => String(v).toLowerCase());
+  for (const [re, d] of COVER_DIRS) if (ts.some((v) => re.test(v))) return d;
+  return ts.length ? 'Прочее' : '';
+};
+
 // ================= САЙТ =================
 const pageOf = (x) => { const m = String(x.sdesc || '').match(/https?:\/\/[^\s,|]+/); return m ? m[0] : ''; };
 function siteOfUrl(p) {
@@ -304,6 +322,27 @@ const ctCard = new Map(bxContacts.rows.map((c) => [String(c.id), c]));
 const own = (e) => { const r = sourceOf(e.utm, e.id); return r && REAL.has(r.src) ? r.src : null; };
 const leads = bxLeads.rows.map((x) => ({ ...x, day: day(x.created), own: sourceOf(x.utm, x.id) }));
 
+// Продажи с заполненным «Типом покрытия» по контакту и компании — чтобы взять направление для заявки
+const coverIdx = new Map();
+bxSales.rows.forEach((s) => {
+  const d = dirOfCover(s.ptype); if (!d) return;
+  const it = { day: day(s.created), dir: d };
+  [s.contact && 'c' + s.contact, s.company && 'k' + s.company].filter(Boolean).forEach((k) => { if (!coverIdx.has(k)) coverIdx.set(k, []); coverIdx.get(k).push(it); });
+});
+coverIdx.forEach((arr) => arr.sort((a, b) => (a.day < b.day ? -1 : 1)));
+const addDays = (dd, k) => { const d = new Date(dd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); };
+// Направление заявки из ближайшей продажи этого клиента (создана в день заявки или в течение 90 дней после)
+const coverOfLead = (x) => {
+  const own = dirOfCover(x.ptype); if (own) return own;
+  const to = addDays(x.day, 90);
+  const cands = [x.contact && 'c' + x.contact, x.company && 'k' + x.company].filter(Boolean)
+    .flatMap((k) => coverIdx.get(k) || []).filter((it) => it.day >= x.day && it.day <= to)
+    .sort((a, b) => (a.day < b.day ? -1 : 1));
+  return cands.length ? cands[0].dir : '';
+};
+const coverStats = { quals: 0, qualsTyped: 0, pays: 0, paysTyped: 0 };
+const coverMatrix = {};   // реклама: направление кампании -> направление по «Типу покрытия» (квалы с 1 ноября)
+
 // клиент: история по контакту, телефону и компании
 const keysOf = (e) => {
   const ks = [];
@@ -400,7 +439,13 @@ leads.forEach((x) => {
   const m = methodOf(x);
   const page = pageOf(x);
   let path = ''; try { path = page ? new URL(page).pathname : ''; } catch (e) { path = ''; }
-  const n = dirOf(fam) || dirOf((a.utm || {}).campaign) || dirOf(path) || dirOf(x.title) || NO_DIR;
+  const nGuess = dirOf(fam) || dirOf((a.utm || {}).campaign) || dirOf(path) || dirOf(x.title) || NO_DIR;
+  const nCover = qual ? coverOfLead(x) : '';
+  const n = nCover || nGuess;
+  if (qual && x.day >= STAT_FROM) {
+    coverStats.quals++; if (nCover) coverStats.qualsTyped++;
+    if (nCover && HAS_API.has(a.src)) { const k = a.src + ' | ' + nGuess + ' → ' + nCover; coverMatrix[k] = (coverMatrix[k] || 0) + 1; }
+  }
   let c;
   if (HAS_API.has(a.src)) c = fam;
   else if (a.src === S.NONE || a.src === S.REPEAT || a.src === S.SITEUNK) c = channelOf(x.sourceName || x.source, x.sdesc);
@@ -494,6 +539,10 @@ bxSales.rows.forEach((s) => {
     platform = isRepeat(s) ? S.REPEAT : S.NONE; camp = channelOf(srcName); pay.unknown++;
     if (payDay >= '2026-10-15') unknownPays.push({ id: s.id, created: s.created, paid: payDay, amount: Math.round(s.amount), platform, contact: s.contact, utm: s.utm });
   }
+  const nCover = dirOfCover(s.ptype);
+  if (nCover) n = nCover;
+  else if (!n || n === NO_DIR) n = dirOf(s.title) || n;
+  if (payDay >= STAT_FROM) { coverStats.pays++; if (nCover) coverStats.paysTyped++; }
   const b = bucket(payDay, platform, camp, site, m, n || NO_DIR);
   b.pay += 1; b.rev += s.amount;
   payList.push({ id: s.id, d: payDay, s: b.s, p: platform, c: camp, m: b.m, n: b.n, a: Math.round(s.amount) });
@@ -521,6 +570,8 @@ const output = {
     googleStale,
     rules: top(ruleStats, 30),
     siteRules: top(siteStats, 20),
+    cover: coverStats,
+    coverMatrix: Object.entries(coverMatrix).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ k, n })),
     unknownSources: Object.entries(unknownSources).sort((a, b) => b[1].n - a[1].n).slice(0, 30).map(([k, v]) => ({ k, n: v.n, ids: v.ids })),
     noDirIds,
     unknownPays,
