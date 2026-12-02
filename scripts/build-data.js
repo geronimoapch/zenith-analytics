@@ -452,6 +452,8 @@ leads.forEach((x) => {
   const nGuess = dirOf(fam) || dirOf((a.utm || {}).campaign) || dirOf(path) || dirOf(x.title) || NO_DIR;
   const nCover = qual ? coverOfLead(x) : '';
   const n = nCover || nGuess;
+  // откуда взято направление — для расшифровки по сделке
+  const nh = nCover ? 'тип покрытия в продаже' : dirOf(fam) ? 'кампания' : dirOf((a.utm || {}).campaign) ? 'метка кампании' : dirOf(path) ? 'страница заявки' : dirOf(x.title) ? 'название сделки' : 'не определено';
   if (qual && x.day >= STAT_FROM) {
     coverStats.quals++; if (nCover) coverStats.qualsTyped++;
     if (nCover && HAS_API.has(a.src)) { const k = a.src + ' | ' + nGuess + ' → ' + nCover; coverMatrix[k] = (coverMatrix[k] || 0) + 1; }
@@ -460,11 +462,11 @@ leads.forEach((x) => {
   if (HAS_API.has(a.src)) c = fam;
   else if (a.src === S.NONE || a.src === S.REPEAT || a.src === S.SITEUNK) c = channelOf(x.sourceName || x.source, x.sdesc);
   else c = n;
-  x.family = c; x.site = site.s; x.m = m; x.n = n;
+  x.family = c; x.site = site.s; x.m = m; x.n = n; x.rule = a.rule; x.sh = site.how; x.nh = nh;
   const b = bucket(x.day, a.src, c, site.s, m, n);
   b.l += 1;
   if (clean) b.cn += 1;
-  if (qual) { b.q += 1; qualList.push({ id: x.id, d: x.day, s: site.s, p: a.src, c, m, n }); }
+  if (qual) { b.q += 1; qualList.push({ id: x.id, d: x.day, s: site.s, p: a.src, c, m, n, r: a.rule, sh: site.how, nh }); }
   if (x.day >= STAT_FROM && clean) {
     ruleStats[a.rule] = (ruleStats[a.rule] || 0) + 1;
     siteStats[site.how] = (siteStats[site.how] || 0) + 1;
@@ -505,7 +507,7 @@ bxSales.rows.forEach((s) => {
   const payDay = day(s.closed) || day(s.modified);
   if (!payDay || payDay < FIRST) return;
   pay.total++;
-  let platform = null, camp = NO_CAMPAIGN, site = '', m = '', n = '';
+  let platform = null, camp = NO_CAMPAIGN, site = '', m = '', n = '', r = '', nh = '';
   const cands = s.contact ? byContact.get(s.contact) : null;
   if (!s.contact) pay.noContact++;
   // Повторная продажа (клиент уже покупал): берём только свежую заявку с меткой (за 60 дней до сделки), иначе «Повторный клиент»
@@ -516,46 +518,46 @@ bxSales.rows.forEach((s) => {
     const first = rep
       ? cands.filter((x) => x.day <= limit && x.day >= from).slice(-1)[0] || null
       : cands.find((x) => x.day <= limit) || null;
-    if (first) { platform = first.eff; camp = first.family; site = first.site || ''; m = first.m; n = first.n; pay.viaContact++; }
+    if (first) { platform = first.eff; camp = first.family; site = first.site || ''; m = first.m; n = first.n; nh = first.nh || ''; r = 'заявка клиента №' + first.id + ': ' + (first.rule || ''); pay.viaContact++; }
   }
   if (!platform) {
     const o = own(s);
-    if (o) { platform = o; camp = HAS_API.has(o) ? utmFamily(o, s.utm.campaign) : dirOf(s.utm.campaign) || NO_DIR; site = siteOfText([s.utm.campaign, s.utm.content].join(' ')); pay.viaOwnUtm++; }
+    if (o) { platform = o; camp = HAS_API.has(o) ? utmFamily(o, s.utm.campaign) : dirOf(s.utm.campaign) || NO_DIR; site = siteOfText([s.utm.campaign, s.utm.content].join(' ')); r = 'своя метка продажи'; pay.viaOwnUtm++; }
   }
   if (!platform && rep) {
     const c = ctCard.get(okId(s.contact) || '');
     const ls = allByContact.get(s.contact) || [];
     const srcName = s.sourceName || (ls.find((x) => x.sourceName) || {}).sourceName || (c && c.sourceName) || histSrc.get(String(s.contact)) || '';
-    platform = S.REPEAT; camp = channelOf(srcName); n = dirOf(s.title) || ''; pay.repeat++;
+    platform = S.REPEAT; camp = channelOf(srcName); n = dirOf(s.title) || ''; nh = n ? 'название сделки' : ''; r = 'клиент уже покупал, свежей заявки с меткой нет'; pay.repeat++;
   }
   if (!platform) {
     const pool = itemsOf(s).filter((it) => it.own && day(it.created) <= payDay).sort((a, b) => (a.created < b.created ? -1 : 1));
     if (pool.length) {
       const h = pool[0];
       platform = h.own; camp = h.ref.family || (HAS_API.has(h.own) ? utmFamily(h.own, h.utm.campaign) : NO_DIR);
-      site = h.ref.site !== undefined ? h.ref.site : ''; m = h.ref.m || ''; n = h.ref.n || ''; pay.viaHistory++;
+      site = h.ref.site !== undefined ? h.ref.site : ''; m = h.ref.m || ''; n = h.ref.n || ''; r = 'история клиента: сделка №' + h.id; pay.viaHistory++;
     }
   }
   if (!platform) {
     const c = ctCard.get(okId(s.contact) || '');
     const cs = c && sourceOf(c.utm, s.id);
-    if (cs && REAL.has(cs.src)) { platform = cs.src; camp = HAS_API.has(cs.src) ? utmFamily(cs.src, c.utm.campaign) : NO_DIR; pay.viaContactUtm++; }
+    if (cs && REAL.has(cs.src)) { platform = cs.src; camp = HAS_API.has(cs.src) ? utmFamily(cs.src, c.utm.campaign) : NO_DIR; r = 'метки в карточке контакта'; pay.viaContactUtm++; }
   }
-  if (!platform && /satu/i.test(String(s.sourceName || ''))) platform = S.SATU;
+  if (!platform && /satu/i.test(String(s.sourceName || ''))) { platform = S.SATU; r = 'источник Satu в Битриксе'; }
   if (!platform) {
     const c = ctCard.get(okId(s.contact) || '');
     const ls = allByContact.get(s.contact) || [];
     const srcName = s.sourceName || (ls.find((x) => x.sourceName) || {}).sourceName || (c && c.sourceName) || histSrc.get(String(s.contact)) || '';
-    platform = isRepeat(s) ? S.REPEAT : S.NONE; camp = channelOf(srcName); pay.unknown++;
+    platform = isRepeat(s) ? S.REPEAT : S.NONE; camp = channelOf(srcName); r = 'заявки с источником не нашлось'; pay.unknown++;
     if (payDay >= '2026-10-15') unknownPays.push({ id: s.id, created: s.created, paid: payDay, amount: Math.round(s.amount), platform, contact: s.contact, utm: s.utm });
   }
   const nCover = dirOfCover(s.ptype);
-  if (nCover) n = nCover;
-  else if (!n || n === NO_DIR) n = dirOf(s.title) || n;
+  if (nCover) { n = nCover; nh = 'тип покрытия'; }
+  else if (!n || n === NO_DIR) { const t = dirOf(s.title); if (t) { n = t; nh = 'название сделки'; } }
   if (payDay >= STAT_FROM) { coverStats.pays++; if (nCover) coverStats.paysTyped++; }
   const b = bucket(payDay, platform, camp, site, m, n || NO_DIR);
   b.pay += 1; b.rev += s.amount;
-  payList.push({ id: s.id, d: payDay, s: b.s, p: platform, c: camp, m: b.m, n: b.n, a: Math.round(s.amount) });
+  payList.push({ id: s.id, d: payDay, s: b.s, p: platform, c: camp, m: b.m, n: b.n, a: Math.round(s.amount), r, nh: nh || 'не определено' });
 });
 
 // ================= ИТОГ =================
