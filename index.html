@@ -66,6 +66,12 @@
   .ql a{display:inline-block;margin:2px 14px 2px 0;color:var(--accent);text-decoration:none;white-space:nowrap}
   .ql a:hover{text-decoration:underline}
   .ql .dd{color:var(--muted);font-size:11px}
+  .dt{width:100%;border-collapse:collapse;font-size:12px}
+  .dt th,.dt td{text-align:left;padding:3px 8px 3px 0;border-bottom:1px solid var(--line);white-space:normal;vertical-align:top;font-weight:400}
+  .dt th{color:var(--muted);font-size:11px}
+  .dt td.num{text-align:right;white-space:nowrap}
+  .dt .why{color:var(--muted);font-size:11px}
+  .mchip{padding:4px 10px;font-size:13px}
   tr.s td{cursor:pointer;font-weight:600}
   tr.s:hover td{background:var(--chip)}
   tr.c2 td:first-child{padding-left:58px}
@@ -78,6 +84,7 @@
   <div class="sub" id="updated">Загружаю данные…</div>
 
   <div class="bar" id="presets"></div>
+  <div class="bar" id="months"></div>
   <div class="bar">
     <span class="dim">Период:</span>
     <input type="date" id="from"> <span class="dim">—</span> <input type="date" id="to">
@@ -166,6 +173,25 @@ function renderPresets(){
     b.onclick = () => { range = {from: f, to: t}; sync(); };
     el.appendChild(b);
   });
+  // месяцы: от первого месяца данных до текущего, кликом — весь месяц
+  const me = document.getElementById('months');
+  me.innerHTML = '<span class="dim">Месяц:</span>';
+  const MN = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  const today = todayIso();
+  const MONTHS_FROM = '2026-08';   // раньше августа 2026 месяцы не показываем
+  let ym = today.slice(0, 7);
+  while (ym >= MONTHS_FROM) {   // от текущего месяца назад
+    const [y, m] = ym.split('-').map(Number);
+    const f = ym + '-01';
+    const last = iso(new Date(Date.UTC(y, m, 0)));
+    const t = last < today ? last : today;
+    const b = document.createElement('button');
+    b.className = 'chip mchip' + (range.from === f && range.to === t ? ' on' : '');
+    b.textContent = MN[m - 1] + (y !== Number(today.slice(0, 4)) ? ' ' + y : '');
+    b.onclick = () => { range = {from: f, to: t}; sync(); };
+    me.appendChild(b);
+    ym = m === 1 ? (y - 1) + '-12' : y + '-' + String(m - 1).padStart(2, '0');
+  }
 }
 
 function sync(){
@@ -203,11 +229,18 @@ function qlist(key, sk, topFn, subFn, src){
   const list = (src === 'pays' ? (DATA.pays || []) : (DATA.quals || [])).filter((q) => q.d >= range.from && q.d <= range.to &&
     (key === null || topFn(q) === key) && (sk === null || subFn(q) === sk) &&
     siteOk(q) && methodOk(q));
-  const showP = key === null || (group !== 'platform' && sk === null);
-  const body = list.length ? list.map((q) => {
-    const extra = showP ? ' · ' + q.p : (sk === null && q.c && q.c !== '(всё вместе)' ? ' · ' + q.c : '');
-    return '<a href="https://' + DATA.portal + '/crm/deal/details/' + q.id + '/" target="_blank" rel="noopener" title="' + q.p + ' · ' + q.c + '">№' + q.id + ' <span class="dd">' + DM(q.d) + extra + (q.a ? ' · ' + money(q.a) : '') + '</span></a>';
-  }).join('') : '<span class="dim">Список появится после ближайшего обновления данных</span>';
+  // расшифровка по каждой сделке: откуда источник, сайт и направление
+  const why = (t) => t ? '<div class="why">' + t + '</div>' : '';
+  const body = list.length ? '<table class="dt"><tr><th>Сделка</th><th>Дата</th><th>Источник · почему</th><th>Кампания / канал</th><th>Сайт · почему</th><th>Способ</th><th>Направление · откуда</th>' + (src === 'pays' ? '<th>Сумма</th>' : '') + '</tr>' +
+    list.map((q) => '<tr><td><a href="https://' + DATA.portal + '/crm/deal/details/' + q.id + '/" target="_blank" rel="noopener">№' + q.id + '</a></td>' +
+      '<td>' + DM(q.d) + '</td>' +
+      '<td>' + q.p + why(q.r) + '</td>' +
+      '<td>' + (q.c || '—') + '</td>' +
+      '<td>' + (SITE_LABEL[q.s || ''] || q.s) + why(q.sh) + '</td>' +
+      '<td>' + (q.m || '—') + '</td>' +
+      '<td>' + (q.n || '—') + why(q.nh) + '</td>' +
+      (src === 'pays' ? '<td class="num">' + money(q.a) + '</td>' : '') + '</tr>').join('') + '</table>'
+    : '<span class="dim">Список появится после ближайшего обновления данных</span>';
   return '<tr class="ql"><td colspan="9">' + body + '</td></tr>';
 }
 
