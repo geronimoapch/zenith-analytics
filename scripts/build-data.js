@@ -134,8 +134,9 @@ const pageOf = (x) => { const m = String(x.sdesc || '').match(/https?:\/\/[^\s,|
 function siteOfUrl(p) {
   let u; try { u = new URL(p); } catch (e) { return ''; }
   const h = u.hostname.toLowerCase();
-  if (/^lp\./.test(h) || /^\/lp\//.test(u.pathname)) return 'lp';
+  // страницы zenith-invest.kz/lp/... — это сам zenith-invest; лендинги — только поддомен lp.zenith-i.kz
   if (/(^|\.)zenith-invest\.kz$/.test(h)) return 'invest';
+  if (/^lp\./.test(h)) return 'lp';
   if (/(^|\.)zenith-i\.kz$/.test(h)) return 'site';
   return '';
 }
@@ -226,7 +227,11 @@ function utmFamily(src, utmCampaign) {
 // ================= КОПИЛКА СТРОК =================
 // d день, p источник, c кампания/подпись, s сайт, m способ, n направление
 const rows = new Map();
+// С 1 декабря 2026 лендингов нет: реклама и SEO идут только на zenith-invest.kz.
+// Всё, что по старым правилам попало бы в «лендинги», с декабря считаем zenith-i (лендинги были на lp.zenith-i.kz).
+const LP_END = '2026-12-01';
 function bucket(d, p, c, s = '', m = '', n = '') {
+  if (s === 'lp' && d >= LP_END) s = 'site';
   const k = [d, p, c, s, m, n].join('|');
   let r = rows.get(k);
   if (!r) { r = { d, p, c, s, m, n, sp: 0, spn: 0, usd: 0, cl: 0, im: 0, cv: 0, l: 0, cn: 0, q: 0, pay: 0, rev: 0 }; rows.set(k, r); }
@@ -404,6 +409,13 @@ function attribute(x) {
 function siteOfLead(x, a) {
   const p = pageOf(x);
   const ps = p ? siteOfUrl(p) : '';
+  if (x.day >= LP_END) {
+    // С декабря: zenith-i — только если в «Описании источника» ссылка на zenith-i.kz (или WhatsApp zenith-i), иначе реклама и SEO — zenith-invest
+    if (ps) return { s: ps === 'lp' ? 'site' : ps, how: 'страница заявки' };
+    const w = waSite(x.source);
+    if (w) return { s: w === 'lp' ? 'site' : w, how: 'номер WhatsApp (виджет YourGood)' };
+    if ([S.GOOGLE, S.META, S.SEO, S.CHATGPT].includes(a.src)) return { s: 'invest', how: 'с декабря реклама и SEO — только zenith-invest' };
+  }
   if (ps) return { s: ps, how: 'страница заявки' };
   const ws = waSite(x.source);
   if (ws) {
