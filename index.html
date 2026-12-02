@@ -98,7 +98,7 @@
     <button class="chip on" data-site="all">все</button>
     <button class="chip" data-site="invest">zenith-invest</button>
     <button class="chip" data-site="site">zenith-i</button>
-    <button class="chip" data-site="lp">лендинги</button>
+    <button class="chip" data-site="lp">лендинги (до декабря)</button>
     <button class="chip" data-site="other">неизвестно</button>
     <span class="sep"></span>
     <label class="dim"><input type="checkbox" id="onlyPaid" checked> только каналы с расходом в строках итога</label>
@@ -137,7 +137,7 @@ let DATA = null, site = 'all', method = 'all', group = 'platform', range = {from
 const open = new Set();
 const qopen = new Set();
 const SITE_ORDER = ['invest', 'site', 'lp', ''];
-const SITE_LABEL = {invest: 'zenith-invest', lp: 'лендинги', site: 'zenith-i', '': 'сайт неизвестен'};
+const SITE_LABEL = {invest: 'zenith-invest', lp: 'лендинги (до декабря)', site: 'zenith-i', '': 'сайт неизвестен'};
 const siteOk = (x) => site === 'all' || (site === 'other' ? !x.s : x.s === site);
 const methodOk = (x) => method === 'all' || x.m === method;
 
