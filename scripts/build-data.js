@@ -370,7 +370,7 @@ const clientIdx = new Map();
 const seenIds = new Set();
 [...leads.map((e) => [e, 'лид']), ...bxSales.rows.map((e) => [e, 'продажа']), ...bxHistory.rows.map((e) => [e, 'история'])].forEach(([e, kind]) => {
   const id = String(e.id); if (seenIds.has(id)) return; seenIds.add(id);
-  const it = { id, created: e.created, own: own(e), utm: e.utm, kind, ref: e, paid: kind === 'продажа' && up(e.stage) === PAID };
+  const it = { id, created: e.created, own: own(e), utm: e.utm, kind, ref: e, paid: up(e.stage) === PAID && (kind === 'продажа' || String(e.category) === String((settings.funnels || {}).sales)) };
   keysOf(e).forEach((k) => { if (!clientIdx.has(k)) clientIdx.set(k, []); clientIdx.get(k).push(it); });
 });
 const itemsOf = (e) => {
@@ -387,13 +387,30 @@ const isRepeat = (e) => {
   return itemsOf(e).some((it) => it.paid && day(it.ref.closed || it.ref.modified) < eDay);
 };
 
+// Повторный клиент: откуда он пришёл на прошлые покупки.
+// Берём прошлые оплаченные продажи (от ранней к поздней); у первой, где есть метка у самой покупки
+// или у заявки клиента до неё, — этот источник. Нет меток — «Повторный клиент».
+const repeatOrigin = (e) => {
+  const eDay = day(e.created);
+  const all = itemsOf(e);
+  const buys = all.filter((it) => it.paid && day(it.ref.closed || it.ref.modified || it.created) < eDay)
+    .sort((a, b) => (a.created < b.created ? -1 : 1));
+  for (const P of buys) {
+    if (P.own) return { src: P.own, utm: P.utm, buy: P.id, via: 'метка покупки', ref: P.ref };
+    const lead = all.filter((it) => it.own && it.created <= P.created).sort((a, b) => (a.created < b.created ? 1 : -1))[0];
+    if (lead) return { src: lead.own, utm: lead.utm, buy: P.id, via: 'заявка №' + lead.id, ref: lead.ref };
+  }
+  return { buy: buys.length ? buys[buys.length - 1].id : null };
+};
+const repeatRule = (o) => o.src ? 'повторный клиент, прошлая покупка №' + o.buy + ' (' + o.via + ')' : 'клиент уже покупал' + (o.buy ? ' (покупка №' + o.buy + ')' : '') + ', меток у прошлых покупок нет';
+
 // Источник лида по правилам (первое совпадение) -> { src, utm, rule }
 function attribute(x) {
   const ov = (settings.leadOverrides || {})[String(x.id)];
   if (ov && ov.platform) return { src: MANUAL_SRC[ov.platform] || (ov.platform === 'Google' ? S.GOOGLE : ov.platform === 'Meta' ? S.META : ov.platform), utm: x.utm, rule: 'ручная правка сделки' };
   if (x.own && x.own.src !== S.SITEUNK) return { src: x.own.src, utm: x.utm, rule: x.own.rule };
   // Клиент уже покупал, а у заявки нет своей рекламной метки: повторный, старую историю не берём
-  if (isRepeat(x)) return { src: S.REPEAT, utm: null, rule: 'клиент уже покупал' };
+  if (isRepeat(x)) { const o = repeatOrigin(x); return o.src ? { src: o.src, utm: o.utm, rule: repeatRule(o) } : { src: S.REPEAT, utm: null, rule: repeatRule(o) }; }
   const prior = itemsOf(x).filter((it) => it.own && it.created <= x.created).sort((p, q) => (p.created < q.created ? 1 : -1))[0];
   if (prior) return { src: prior.own, utm: prior.utm, rule: 'история клиента: ранее была метка' };
   const c = ctCard.get(okId(x.contact) || '');
@@ -540,7 +557,10 @@ bxSales.rows.forEach((s) => {
     const c = ctCard.get(okId(s.contact) || '');
     const ls = allByContact.get(s.contact) || [];
     const srcName = s.sourceName || (ls.find((x) => x.sourceName) || {}).sourceName || (c && c.sourceName) || histSrc.get(String(s.contact)) || '';
-    platform = S.REPEAT; camp = channelOf(srcName); n = dirOf(s.title) || ''; nh = n ? 'название сделки' : ''; r = 'клиент уже покупал, свежей заявки с меткой нет'; pay.repeat++;
+    const o = repeatOrigin(s);
+    if (o.src) { platform = o.src; camp = HAS_API.has(o.src) ? utmFamily(o.src, (o.utm || {}).campaign) : NO_DIR; site = siteOfLead({ ...o.ref, day: day(o.ref.created), utm: o.ref.utm || {} }, { src: o.src, utm: o.utm }).s; m = methodOf(o.ref) || ''; }
+    else { platform = S.REPEAT; camp = channelOf(srcName); }
+    n = dirOf(s.title) || ''; nh = n ? 'название сделки' : ''; r = repeatRule(o); pay.repeat++;
   }
   if (!platform) {
     const pool = itemsOf(s).filter((it) => it.own && day(it.created) <= payDay).sort((a, b) => (a.created < b.created ? -1 : 1));
