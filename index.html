@@ -230,7 +230,7 @@ function qlist(key, sk, topFn, subFn, src){
     (key === null || topFn(q) === key) && (sk === null || subFn(q) === sk) &&
     siteOk(q) && methodOk(q));
   // расшифровка по каждой сделке: откуда источник, сайт и направление
-  const why = (t) => t ? '<div class="why">' + t + '</div>' : '';
+  const why = (t) => t ? '<div class="why">' + String(t).replace(/№(\d+)/g, (m, id) => '<a href="https://' + DATA.portal + '/crm/deal/details/' + id + '/" target="_blank" rel="noopener">№' + id + '</a>') + '</div>' : '';
   const body = list.length ? '<table class="dt"><tr><th>Сделка</th><th>Дата</th><th>Источник · почему</th><th>Кампания / канал</th><th>Сайт · почему</th><th>Способ</th><th>Направление · откуда</th>' + (src === 'pays' ? '<th>Сумма</th>' : '') + '</tr>' +
     list.map((q) => '<tr><td><a href="https://' + DATA.portal + '/crm/deal/details/' + q.id + '/" target="_blank" rel="noopener">№' + q.id + '</a></td>' +
       '<td>' + DM(q.d) + '</td>' +
