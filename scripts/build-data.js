@@ -547,7 +547,9 @@ bxSales.rows.forEach((s) => {
     if (pool.length) {
       const h = pool[0];
       platform = h.own; camp = h.ref.family || (HAS_API.has(h.own) ? utmFamily(h.own, h.utm.campaign) : NO_DIR);
-      site = h.ref.site !== undefined ? h.ref.site : ''; m = h.ref.m || ''; n = h.ref.n || ''; r = 'история клиента: сделка №' + h.id; pay.viaHistory++;
+      // сделка из истории могла не быть заявкой (её завели сразу в продажах) — тогда сайт и способ считаем по ней самой
+      const hs = h.ref.site !== undefined ? { s: h.ref.site } : siteOfLead({ ...h.ref, day: day(h.ref.created), utm: h.ref.utm || {} }, { src: h.own, utm: h.utm });
+      site = hs.s; m = h.ref.m || methodOf(h.ref) || ''; n = h.ref.n || ''; r = 'история клиента: сделка №' + h.id; pay.viaHistory++;
     }
   }
   if (!platform) {
