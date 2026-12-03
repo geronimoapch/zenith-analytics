@@ -337,6 +337,28 @@ const ctCard = new Map(bxContacts.rows.map((c) => [String(c.id), c]));
 const own = (e) => { const r = sourceOf(e.utm, e.id); return r && REAL.has(r.src) ? r.src : null; };
 const leads = bxLeads.rows.map((x) => ({ ...x, day: day(x.created), own: sourceOf(x.utm, x.id) }));
 
+const addDays0 = (dd, k) => { const d = new Date(dd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); };
+// Сделки с рекламной меткой, которые завели (или перенесли) сразу в воронку продаж, а в «Общей» по этому клиенту
+// заявки нет: считаем их лидом и квалом (клиент дошёл до продаж). С 1 ноября 2026, тестовые метки не берём.
+const fromSalesIds = [];
+{
+  const leadKeys = new Map();
+  bxLeads.rows.forEach((x) => [x.contact && 'c' + x.contact, x.company && 'k' + x.company].filter(Boolean)
+    .forEach((k) => { const d = day(x.created); if (!leadKeys.has(k) || d < leadKeys.get(k)) leadKeys.set(k, d); }));
+  const from = settings.statsFrom || '2026-11-01';
+  bxSales.rows.forEach((s) => {
+    const d = day(s.created);
+    if (d < from || /test/i.test(String((s.utm || {}).campaign || ''))) return;
+    const o = sourceOf(s.utm, s.id);
+    if (!o || !REAL.has(o.src)) return;
+    const hasLead = [s.contact && 'c' + s.contact, s.company && 'k' + s.company].filter(Boolean)
+      .some((k) => leadKeys.has(k) && leadKeys.get(k) <= addDays0(d, 1));
+    if (hasLead) return;
+    leads.push({ ...s, stage: QUAL, day: d, own: o, fromSales: true });
+    fromSalesIds.push(String(s.id));
+  });
+}
+
 // Продажи с заполненным «Типом покрытия» по контакту и компании — чтобы взять направление для заявки
 const coverIdx = new Map();
 bxSales.rows.forEach((s) => {
@@ -368,7 +390,7 @@ const keysOf = (e) => {
 };
 const clientIdx = new Map();
 const seenIds = new Set();
-[...leads.map((e) => [e, 'лид']), ...bxSales.rows.map((e) => [e, 'продажа']), ...bxHistory.rows.map((e) => [e, 'история'])].forEach(([e, kind]) => {
+[...leads.filter((e) => !e.fromSales).map((e) => [e, 'лид']), ...bxSales.rows.map((e) => [e, 'продажа']), ...bxHistory.rows.map((e) => [e, 'история'])].forEach(([e, kind]) => {
   const id = String(e.id); if (seenIds.has(id)) return; seenIds.add(id);
   const it = { id, created: e.created, own: own(e), utm: e.utm, kind, ref: e, paid: up(e.stage) === PAID && (kind === 'продажа' || String(e.category) === String((settings.funnels || {}).sales)) };
   keysOf(e).forEach((k) => { if (!clientIdx.has(k)) clientIdx.set(k, []); clientIdx.get(k).push(it); });
@@ -472,6 +494,7 @@ leads.forEach((x) => {
   const qual = st === QUAL;
   const ov = (settings.leadOverrides || {})[String(x.id)] || {};
   const a = attribute(x);
+  if (x.fromSales) a.rule = 'сделку завели сразу в продажах, заявки нет · ' + a.rule;
   x.eff = a.src;
   const fam = HAS_API.has(a.src) ? (ov.family || utmFamily(a.src, (a.utm || {}).campaign)) : '';
   const site = ov.site !== undefined ? { s: ov.site, how: 'ручная правка сделки' } : siteOfLead(x, a);
@@ -618,6 +641,7 @@ const output = {
     rules: top(ruleStats, 30),
     siteRules: top(siteStats, 20),
     cover: coverStats,
+    fromSalesIds,
     coverMatrix: Object.entries(coverMatrix).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ k, n })),
     unknownSources: Object.entries(unknownSources).sort((a, b) => b[1].n - a[1].n).slice(0, 30).map(([k, v]) => ({ k, n: v.n, ids: v.ids })),
     noDirIds,
