@@ -11,6 +11,7 @@
     "fetch:yandex": "node scripts/fetch-yandex-direct.js",
     "fetch:bitrix": "node scripts/fetch-bitrix.js",
     "build": "node scripts/build-data.js",
-    "update": "(npm run fetch:google || echo 'Google пропущен, берём прошлые данные') && (npm run fetch:meta || echo 'Meta пропущен, берём прошлые данные') && npm run fetch:yandex && npm run fetch:bitrix && npm run build"
+    "upload:quals": "node scripts/upload-google-quals.js",
+    "update": "(npm run fetch:google || echo 'Google пропущен, берём прошлые данные') && (npm run fetch:meta || echo 'Meta пропущен, берём прошлые данные') && npm run fetch:yandex && npm run fetch:bitrix && npm run build && (npm run upload:quals || echo 'Загрузка квалов в Google пропущена')"
   }
 }
