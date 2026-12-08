@@ -7,13 +7,21 @@
 // Секреты: BITRIX_WEBHOOK_URL и GOOGLE_ADS_* (те же, что для выгрузки расхода).
 // Необязательно: GOOGLE_QUAL_CONVERSION_ID — id действия-конверсии (по умолчанию «офлайн (загрузка)»).
 // Запуск без секретов Google: печатает, что загрузил бы (проверка).
+//
+// Google Ads API отвечает этому аккаунту CUSTOMER_NOT_ALLOWLISTED_FOR_THIS_FEATURE (новым аккаунтам
+// загрузка через API закрыта), поэтому основной путь — файл data/google-quals.csv: он публикуется
+// на GitHub Pages, и Google Ads сам забирает его по расписанию (Цели → Конверсии → Загрузки → HTTPS).
 
-const { sleep } = require('./lib');
+
+const fs = require('fs');
+const path = require('path');
+const { sleep, root } = require('./lib');
 
 const API_VERSION = 'v24';
 const E = process.env;
 const CONVERSION_ID = E.GOOGLE_QUAL_CONVERSION_ID || '7934920456';
 const DAYS = 88;
+const CONVERSION_NAME = E.GOOGLE_QUAL_CONVERSION_NAME || 'офлайн (загрузка)';
 
 let BASE, lastCall = 0;
 async function bx(method, params = {}) {
@@ -69,6 +77,18 @@ async function qualsFromBitrix() {
   return out;
 }
 
+// Время в часовом поясе +03:00 (как в портале Битрикса), формат для Google: yyyy-MM-dd HH:mm:ss
+function msk(t) {
+  const d = new Date(t.replace(' ', 'T'));
+  return new Date(d.getTime() + 3 * 36e5).toISOString().slice(0, 19).replace('T', ' ');
+}
+function writeCsv(quals) {
+  const lines = ['Parameters:TimeZone=+0300', 'Google Click ID,Conversion Name,Conversion Time,Conversion Value,Conversion Currency,Order ID'];
+  quals.forEach((q) => lines.push([q.gclid, CONVERSION_NAME, msk(q.time), 1, 'USD', 'deal-' + q.id].join(',')));
+  fs.writeFileSync(path.join(root, 'data', 'google-quals.csv'), lines.join('\n') + '\n');
+  console.log('Файл data/google-quals.csv: строк ' + quals.length);
+}
+
 async function getAccessToken() {
   const r = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -83,6 +103,7 @@ async function main() {
   if (!E.BITRIX_WEBHOOK_URL) { console.log('ПРОПУСК: нет BITRIX_WEBHOOK_URL'); return; }
   BASE = E.BITRIX_WEBHOOK_URL.trim().match(/^(https?:\/\/[^\/]+\/rest\/\d+\/[^\/]+\/)/)[1];
   const quals = await qualsFromBitrix();
+  writeCsv(quals);
   const g = ['GOOGLE_ADS_DEVELOPER_TOKEN', 'GOOGLE_ADS_CLIENT_ID', 'GOOGLE_ADS_CLIENT_SECRET', 'GOOGLE_ADS_REFRESH_TOKEN', 'GOOGLE_ADS_CUSTOMER_ID'];
   if (g.some((k) => !E[k])) { console.log('ПРОВЕРКА (нет секретов Google), загрузил бы:', quals.map((q) => `${q.id} ${q.time}`).join(', ')); return; }
   if (!quals.length) return;
