@@ -77,13 +77,14 @@ async function qualsFromBitrix() {
   return out;
 }
 
-// Время в часовом поясе +03:00 (как в портале Битрикса), формат для Google: yyyy-MM-dd HH:mm:ss
+// Время для Google: ISO с часовым поясом +03:00 (как в портале Битрикса), например 2026-12-07T09:47:12+03:00
 function msk(t) {
   const d = new Date(t.replace(' ', 'T'));
-  return new Date(d.getTime() + 3 * 36e5).toISOString().slice(0, 19).replace('T', ' ');
+  return new Date(d.getTime() + 3 * 36e5).toISOString().slice(0, 19) + '+03:00';
 }
+// Простой CSV с одной строкой заголовков: так его читает Менеджер данных Google Ads (HTTPS по расписанию)
 function writeCsv(quals) {
-  const lines = ['Parameters:TimeZone=+0300', 'Google Click ID,Conversion Name,Conversion Time,Conversion Value,Conversion Currency,Order ID'];
+  const lines = ['Google Click ID,Conversion Name,Conversion Time,Conversion Value,Conversion Currency,Order ID'];
   quals.forEach((q) => lines.push([q.gclid, CONVERSION_NAME, msk(q.time), 1, 'USD', 'deal-' + q.id].join(',')));
   fs.writeFileSync(path.join(root, 'data', 'google-quals.csv'), lines.join('\n') + '\n');
   console.log('Файл data/google-quals.csv: строк ' + quals.length);
