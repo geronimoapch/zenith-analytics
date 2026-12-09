@@ -54,7 +54,7 @@ async function qualsFromBitrix() {
   const ids = Object.keys(qualAt);
   const deals = [];
   for (let i = 0; i < ids.length; i += 50) {
-    const d = await bx('crm.deal.list', { filter: { '@ID': ids.slice(i, i + 50) }, select: ['ID', 'TITLE', 'COMMENTS', 'LEAD_ID', 'DATE_CREATE'] });
+    const d = await bx('crm.deal.list', { filter: { '@ID': ids.slice(i, i + 50) }, select: ['ID', 'TITLE', 'COMMENTS', 'LEAD_ID', 'DATE_CREATE', 'UTM_TERM'] });
     (d.result || []).forEach((x) => deals.push(x));
   }
   const rx = /gclid:\s*([\w-]{10,})/;
@@ -67,7 +67,10 @@ async function qualsFromBitrix() {
   const out = [];
   for (const x of deals) {
     if (/тест/i.test(x.TITLE || '')) continue;
-    const m = (x.COMMENTS || '').match(rx) || (leadComments[x.LEAD_ID] || '').match(rx);
+    // gclid: из комментария сделки, из комментария её лида или из utm_term (шаблон отслеживания Google: utm_term={gclid},
+    // так он доходит и до звонков из коллтрекинга, и до WhatsApp)
+    const term = String(x.UTM_TERM || '').trim();
+    const m = (x.COMMENTS || '').match(rx) || (leadComments[x.LEAD_ID] || '').match(rx) || (/^[\w-]{20,}$/.test(term) ? [term, term] : null);
     if (!m) continue;
     let t = qualAt[x.ID];
     if (x.DATE_CREATE && t < x.DATE_CREATE) t = x.DATE_CREATE;
