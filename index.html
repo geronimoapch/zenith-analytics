@@ -119,6 +119,7 @@
   <div class="kpis" id="kpis"></div>
   <div class="tablewrap"><table id="tbl"></table></div>
   <div class="note" id="notes"></div>
+  <details id="mgr" open><summary>Оплаты по менеджерам (кто довёл до оплаты)</summary><div class="tablewrap"><table id="mtbl"></table></div></details>
   <details id="daily"><summary>Разбивка по дням (общая, без разрезов по платформам)</summary><div class="tablewrap"><table id="dtbl"></table></div></details>
 
   <details id="diag"><summary>Диагностика: что не сошлось и что поправить</summary><div id="diagBody"></div></details>
@@ -231,7 +232,7 @@ function qlist(key, sk, topFn, subFn, src){
     siteOk(q) && methodOk(q));
   // расшифровка по каждой сделке: откуда источник, сайт и направление
   const why = (t) => t ? '<div class="why">' + String(t).replace(/№(\d+)/g, (m, id) => '<a href="https://' + DATA.portal + '/crm/deal/details/' + id + '/" target="_blank" rel="noopener">№' + id + '</a>') + '</div>' : '';
-  const body = list.length ? '<table class="dt"><tr><th>Сделка</th><th>Дата</th><th>Источник · почему</th><th>Кампания / канал</th><th>Сайт · почему</th><th>Способ</th><th>Направление · откуда</th>' + (src === 'pays' ? '<th>Сумма</th>' : '') + '</tr>' +
+  const body = list.length ? '<table class="dt"><tr><th>Сделка</th><th>Дата</th><th>Источник · почему</th><th>Кампания / канал</th><th>Сайт · почему</th><th>Способ</th><th>Направление · откуда</th>' + (src === 'pays' ? '<th>Сумма</th><th>Менеджер</th>' : '') + '</tr>' +
     list.map((q) => '<tr><td><a href="https://' + DATA.portal + '/crm/deal/details/' + q.id + '/" target="_blank" rel="noopener">№' + q.id + '</a></td>' +
       '<td>' + DM(q.d) + '</td>' +
       '<td>' + q.p + why(q.r) + '</td>' +
@@ -239,7 +240,7 @@ function qlist(key, sk, topFn, subFn, src){
       '<td>' + (SITE_LABEL[q.s || ''] || q.s) + why(q.sh) + '</td>' +
       '<td>' + (q.m || '—') + '</td>' +
       '<td>' + (q.n || '—') + why(q.nh) + '</td>' +
-      (src === 'pays' ? '<td class="num">' + money(q.a) + '</td>' : '') + '</tr>').join('') + '</table>'
+      (src === 'pays' ? '<td class="num">' + money(q.a) + '</td><td>' + (q.mg || '—') + '</td>' : '') + '</tr>').join('') + '</table>'
     : '<span class="dim">Список появится после ближайшего обновления данных</span>';
   return '<tr class="ql"><td colspan="9">' + body + '</td></tr>';
 }
@@ -329,6 +330,21 @@ function render(){  const rows = DATA.rows.filter((r) => r.d >= range.from && r.
       if (qopen.has('p' + k)) dh += qlist(d, null, (q) => q.d, null, 'pays');
     });
     document.getElementById('dtbl').innerHTML = dh + '</tbody>';
+  }
+  {
+    // Оплаты по менеджерам: ответственный в сделке продажи. Учитывает период и фильтры сайта и способа связи.
+    const pl = (DATA.pays || []).filter((q) => q.d >= range.from && q.d <= range.to && siteOk(q) && methodOk(q));
+    const mm = new Map();
+    pl.forEach((q) => { const k = q.mg || 'не указан'; const a = mm.get(k) || { n: 0, rev: 0 }; a.n++; a.rev += q.a || 0; mm.set(k, a); });
+    const totRev = pl.reduce((s, q) => s + (q.a || 0), 0);
+    let mh = '<thead><tr><th>Менеджер</th><th>Оплаты</th><th>Выручка</th><th>Доля выручки</th><th>Средний чек</th></tr></thead><tbody>';
+    [...mm.entries()].sort((a, b) => b[1].rev - a[1].rev).forEach(([k, a]) => {
+      const qk = 'M' + k;
+      mh += '<tr><td>' + k + '</td><td>' + fmt(a.n) + '<button class="qb" data-q="p' + qk + '" title="Показать оплаты менеджера">' + (qopen.has('p' + qk) ? '▴' : '▾') + '</button></td><td>' + money(a.rev) + '</td><td>' + pct(a.rev, totRev) + '</td><td>' + money(div(a.rev, a.n)) + '</td></tr>';
+      if (qopen.has('p' + qk)) mh += qlist(k, null, (q) => q.mg || 'не указан', null, 'pays');
+    });
+    mh += '<tr class="t"><td>Итого</td><td>' + fmt(pl.length) + '</td><td>' + money(totRev) + '</td><td>' + (pl.length ? '100%' : '—') + '</td><td>' + money(div(totRev, pl.length)) + '</td></tr></tbody>';
+    document.getElementById('mtbl').innerHTML = pl.length ? mh : '<tr><td class="dim">За выбранный период оплат нет</td></tr>';
   }
   document.querySelectorAll('.qb').forEach((b) => b.onclick = (e) => {
     e.stopPropagation(); const k = b.dataset.q; qopen.has(k) ? qopen.delete(k) : qopen.add(k); render();
