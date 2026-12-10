@@ -34,6 +34,9 @@ const bxLeads = rawFile('bitrix-leads.json', { rows: [] });
 const bxSales = rawFile('bitrix-sales.json', { rows: [] });
 const bxContacts = rawFile('bitrix-contacts.json', { rows: [] });
 const bxHistory = rawFile('bitrix-history.json', { rows: [] });
+// Менеджеры (ответственный в сделке продажи): имена из Битрикса, запасной вариант — config/managers.json
+const MGR = { ...readJson('config/managers.json', {}), ...(rawFile('bitrix-users.json', { users: {} }).users || {}) };
+const mgrName = (id) => (id ? MGR[String(id)] || ('сотрудник #' + id) : 'не указан');
 
 const FIRST = settings.firstDate || '2026-06-01';
 const ST = settings.stages || {};
@@ -614,7 +617,7 @@ bxSales.rows.forEach((s) => {
   if (payDay >= STAT_FROM) { coverStats.pays++; if (nCover) coverStats.paysTyped++; }
   const b = bucket(payDay, platform, camp, site, m, n || NO_DIR);
   b.pay += 1; b.rev += s.amount;
-  payList.push({ id: s.id, d: payDay, s: b.s, p: platform, c: camp, m: b.m, n: b.n, a: Math.round(s.amount), r, nh: nh || 'не определено' });
+  payList.push({ id: s.id, d: payDay, s: b.s, p: platform, c: camp, m: b.m, n: b.n, a: Math.round(s.amount), r, nh: nh || 'не определено', mg: mgrName(s.mgr) });
 });
 
 // ================= ИТОГ =================
