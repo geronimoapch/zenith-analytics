@@ -73,6 +73,18 @@ async function getCoverTypes() {
   return map;
 }
 
+// Имена ответственных (кто ведёт сделку). Нужен доступ вебхука к «Пользователи»; если его нет — имена из config/managers.json
+async function getUsers(ids) {
+  const map = {};
+  try {
+    for (let i = 0; i < ids.length; i += 50) {
+      const d = await call('user.get', { filter: { ID: ids.slice(i, i + 50) } });
+      (d.result || []).forEach((u) => { map[u.ID] = [u.NAME, u.LAST_NAME].filter(Boolean).join(' ').trim() || ('#' + u.ID); });
+    }
+  } catch (e) { console.log('Битрикс: имена менеджеров не получены (' + e.message + '), берём из config/managers.json'); }
+  return map;
+}
+
 async function getTypes() {
   const map = {};
   try {
@@ -145,7 +157,7 @@ async function listDeals(categoryId, from) {
   const select = [
     'ID', 'TITLE', 'STAGE_ID', 'CATEGORY_ID', 'DATE_CREATE', 'DATE_MODIFY', 'CLOSEDATE', 'OPPORTUNITY',
     'CONTACT_ID', 'COMPANY_ID', 'TYPE_ID', 'SOURCE_ID', 'SOURCE_DESCRIPTION',
-    'UTM_SOURCE', 'UTM_MEDIUM', 'UTM_CAMPAIGN', 'UTM_CONTENT', 'UTM_TERM', COVER_FIELD,
+    'UTM_SOURCE', 'UTM_MEDIUM', 'UTM_CAMPAIGN', 'UTM_CONTENT', 'UTM_TERM', COVER_FIELD, 'ASSIGNED_BY_ID',
   ];
   const out = [];
   let start = 0;
@@ -213,11 +225,14 @@ async function main() {
     type: types[x.TYPE_ID] || x.TYPE_ID || '',
     ptype: [].concat(x[COVER_FIELD] || []).filter(Boolean).map((v) => cover[v] || String(v)),
     company: x.COMPANY_ID && x.COMPANY_ID !== '0' ? x.COMPANY_ID : null,
+    mgr: x.ASSIGNED_BY_ID ? String(x.ASSIGNED_BY_ID) : null,
     utm: { source: x.UTM_SOURCE || '', medium: x.UTM_MEDIUM || '', campaign: x.UTM_CAMPAIGN || '', content: x.UTM_CONTENT || '', term: x.UTM_TERM || '' },
   });
 
   writeRaw('bitrix-leads.json', { fetchedAt: new Date().toISOString(), funnel: leadCat.name, rows: leads.map(shape) });
   writeRaw('bitrix-sales.json', { fetchedAt: new Date().toISOString(), funnel: saleCat.name, rows: sales.map(shape) });
+  const mgrIds = [...new Set(sales.map((x) => x.ASSIGNED_BY_ID).filter(Boolean).map(String))];
+  writeRaw('bitrix-users.json', { fetchedAt: new Date().toISOString(), users: await getUsers(mgrIds) });
   const cids = [...new Set([...leads, ...sales].map((x) => x.CONTACT_ID).filter((x) => x && x !== '0'))];
   const contacts = await getContacts(cids);
   const writeContacts = () => writeRaw('bitrix-contacts.json', {
