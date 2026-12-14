@@ -454,9 +454,12 @@ function siteOfLead(x, a) {
   if (x.day >= LP_END) {
     // С декабря: zenith-i — только если в «Описании источника» ссылка на zenith-i.kz (или WhatsApp zenith-i), иначе реклама и SEO — zenith-invest
     if (ps) return { s: ps === 'lp' ? 'site' : ps, how: 'страница заявки' };
+    // WhatsApp-канал бывшего zenith-i (WZ08a43356, номер 5440) с декабря стоит в виджете YourGood на zenith-invest,
+    // поэтому сам по себе сайт не определяет (владелец 11.12). Каналы zenith-invest по-прежнему -> zenith-invest.
     const w = waSite(x.source);
-    if (w) return { s: w === 'lp' ? 'site' : w, how: 'номер WhatsApp (виджет YourGood)' };
+    if (w && w !== 'site') return { s: w === 'lp' ? 'site' : w, how: 'номер WhatsApp (виджет YourGood)' };
     if ([S.GOOGLE, S.META, S.SEO, S.CHATGPT].includes(a.src)) return { s: 'invest', how: 'с декабря реклама и SEO — только zenith-invest' };
+    if (w === 'site') return { s: '', how: 'WhatsApp 5440 без меток: сайт неизвестен' };
   }
   if (ps) return { s: ps, how: 'страница заявки' };
   const ws = waSite(x.source);
