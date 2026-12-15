@@ -459,6 +459,8 @@ function siteOfLead(x, a) {
     const w = waSite(x.source);
     if (w && w !== 'site') return { s: w === 'lp' ? 'site' : w, how: 'номер WhatsApp (виджет YourGood)' };
     if ([S.GOOGLE, S.META, S.SEO, S.CHATGPT].includes(a.src)) return { s: 'invest', how: 'с декабря реклама и SEO — только zenith-invest' };
+    // Яндекс Директ ведёт только на zenith-i (сделка 19994: WhatsApp 5440 с utm_source=yandex и yclid)
+    if (a.src === S.YANDEX) return { s: 'site', how: 'метка Яндекс Директа (реклама zenith-i)' };
     if (w === 'site') return { s: '', how: 'WhatsApp 5440 без меток: сайт неизвестен' };
   }
   if (ps) return { s: ps, how: 'страница заявки' };
