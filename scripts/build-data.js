@@ -8,7 +8,7 @@
 // У каждого лида 4 поля:
 //   Источник  — кто привёл (Google Ads, Meta Ads, SEO, Instagram, Без источника …)
 //   Сайт      — где оставили заявку (zenith-invest / zenith-i / лендинг / неизвестно), только по фактам
-//   Способ    — форма, калькулятор, квиз, звонок, WhatsApp, email
+//   Способ    — форма, калькулятор, звонок, WhatsApp, email
 //   Направление — огнезащита, антикор, гидроизоляция, полы, ЛКМ …
 
 const fs = require('fs');
@@ -161,7 +161,8 @@ function methodOf(x) {
   const id = String(x.source || ''), n = String(x.sourceName || '').toLowerCase();
   if (/способ: калькулятор/.test(sd)) return 'Калькулятор';
   if (/способ: форма/.test(sd)) return 'Форма';
-  if (/quiz|квиз/.test(n) || id === '22') return 'Квиз';
+  // Источник Битрикса «Quiz-воронка» (id 22) ставится непонятно как, отдельным способом не считаем (владелец 15.12): это заявка с сайта.
+  if (/quiz|квиз/.test(n) || id === '22') return 'Форма';
   if (/^WZ|whatsapp|wazzup|wapi|ватсап|вацап|wa_connector/i.test(id + ' ' + n)) return 'WhatsApp';
   if (id === 'CALL' || id === 'CALLBACK' || /звонок|call|телефон/.test(n)) return 'Звонок';
   if (id === 'EMAIL' || /почт|mail/.test(n)) return 'Email';
@@ -230,11 +231,10 @@ function utmFamily(src, utmCampaign) {
 // ================= КОПИЛКА СТРОК =================
 // d день, p источник, c кампания/подпись, s сайт, m способ, n направление
 const rows = new Map();
-// С 1 декабря 2026 лендингов нет: реклама и SEO идут только на zenith-invest.kz.
-// Всё, что по старым правилам попало бы в «лендинги», с декабря считаем zenith-i (лендинги были на lp.zenith-i.kz).
+// С 1 декабря 2026 реклама и SEO идут на zenith-invest.kz, но лендинги lp.zenith-i.kz остаются лендингами,
+// а zenith-i.kz — zenith-i (владелец 15.12: сайт по полному адресу в «Дополнительно об источнике»).
 const LP_END = '2026-12-01';
 function bucket(d, p, c, s = '', m = '', n = '') {
-  if (s === 'lp' && d >= LP_END) s = 'site';
   const k = [d, p, c, s, m, n].join('|');
   let r = rows.get(k);
   if (!r) { r = { d, p, c, s, m, n, sp: 0, spn: 0, usd: 0, cl: 0, im: 0, cv: 0, l: 0, cn: 0, q: 0, pay: 0, rev: 0 }; rows.set(k, r); }
@@ -453,7 +453,7 @@ function siteOfLead(x, a) {
   const ps = p ? siteOfUrl(p) : '';
   if (x.day >= LP_END) {
     // С декабря: zenith-i — только если в «Описании источника» ссылка на zenith-i.kz (или WhatsApp zenith-i), иначе реклама и SEO — zenith-invest
-    if (ps) return { s: ps === 'lp' ? 'site' : ps, how: 'страница заявки' };
+    if (ps) return { s: ps, how: 'страница заявки' };
     // WhatsApp-канал бывшего zenith-i (WZ08a43356, номер 5440) с декабря стоит в виджете YourGood на zenith-invest,
     // поэтому сам по себе сайт не определяет (владелец 11.12). Каналы zenith-invest по-прежнему -> zenith-invest.
     const w = waSite(x.source);
