@@ -27,6 +27,7 @@ def putlogo(c, x, y, w=200):
     l = LOGO_W.resize((w, round(LOGO_W.height * w / LOGO_W.width)), Image.LANCZOS); c.alpha_composite(l, (x, y - l.height))
 
 # ---- пост 31.12 «Гирлянда» с фото: Павлодарский НХЗ вечером в огнях (наш объект, zenith-invest.kz/proekty/pavlodarskii-neftekhimicheskii-zavod/, g3)
+SRCD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "src")
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "src", "pavlodarskii-nhz-g3.webp")
 def night(img):
     # холодный вечерний тон: небо темнее и синее, огни сохраняются
@@ -48,8 +49,15 @@ putlogo(c, PW - M - 200, PH - M + 6)
 grain(c.convert("RGB"), 4).save(O + "2026-12-31-novyj-god.jpg", "JPEG", quality=92, optimize=True, progressive=True)
 
 # ---- сторис 31.12 квиз
-def frame_q(n, q, hint, path, bg=INK):
-    c = canvas(bg); snow(c, 90, seed=n); d = ImageDraw.Draw(c)
+def frame_q(n, q, hint, path, bg=INK, photo=None, fx=0.5, fy=0.5):
+    if photo:  # фото во весь кадр (Unsplash), затемнение под белый текст
+        c = sharpen(crop(Image.open(photo), W, H, fx=fx, fy=fy)).convert("RGBA")
+        c.alpha_composite(Image.new("RGBA", (W, H), (8, 10, 22, 70)))
+        c.alpha_composite(vgrad(W, H, 0.55, 0.0, (8, 10, 22), 0.0, 0.3))
+        c.alpha_composite(vgrad(W, H, 0.0, 0.9, (8, 10, 22), 0.38, 0.75))
+    else:
+        c = canvas(bg)
+    snow(c, 90, seed=n); d = ImageDraw.Draw(c)
     text(d, (X, 330), f"Новогодний квиз, вопрос {n}", F(ONE, 36, 500), SOFT)
     text(d, (X - 10, 900), "?", F(UNB, 520, 900), RED)
     fq = fit(max(q, key=len), UNB, 800, MAXW, 70)
@@ -63,9 +71,11 @@ def frame_a(big, sub, body, path, bg, inkbig=WHITE):
     text(d, (X, 880), sub, fit(sub, UNB, 800, MAXW, 64), INK)
     para(d, X, 1030, body, F(ONE, 46, 500), WHITE, 62)
     logo(c); save(c, path)
-frame_q(1, ["Сколько краски уходит", "на одну покраску", "Эйфелевой башни?"], "Ответ — на следующем кадре. Загадайте число.", O + "story-2026-12-31-kviz-1.jpg")
+frame_q(1, ["Сколько краски уходит", "на одну покраску", "Эйфелевой башни?"], "Ответ — на следующем кадре. Загадайте число.", O + "story-2026-12-31-kviz-1.jpg",
+        photo=os.path.join(SRCD, "eiffel-unsplash-HN-5Z6AmxrM.jpg"), fy=0.35)  # Unsplash HN-5Z6AmxrM
 frame_a("60 тонн", "раз в 7 лет", "Столько уходит на один слой. Для сравнения: это 300 наших минимальных заказов по 200 кг.", O + "story-2026-12-31-kviz-2.jpg", RED)
-frame_q(2, ["Какого цвета", "мост Золотые Ворота", "в Сан-Франциско?"], "Подсказка: не золотого и не красного.", O + "story-2026-12-31-kviz-3.jpg")
+frame_q(2, ["Какого цвета", "мост Золотые Ворота", "в Сан-Франциско?"], "Подсказка: не золотого и не красного.", O + "story-2026-12-31-kviz-3.jpg",
+        photo=os.path.join(SRCD, "golden-gate-fog-unsplash-A0Y73H9Xu7Q.jpg"), fy=0.4)  # Unsplash A0Y73H9Xu7Q
 frame_a("International", "Orange", "«Международный оранжевый». Сначала это был грунт, но цвет так понравился, что его оставили: мост хорошо видно в тумане.", O + "story-2026-12-31-kviz-4.jpg", ORANGE)
 # кадр 5 — праздничный, фото того же завода (правая часть кадра) в огнях
 ph = night(sharpen(crop(Image.open(SRC), W, H, fx=0.62, fy=0.5))).convert("RGBA")
