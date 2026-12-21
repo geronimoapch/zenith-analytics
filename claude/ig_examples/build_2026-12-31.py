@@ -1,4 +1,5 @@
-import sys, math, random
+import sys, os, math, random
+import numpy as np
 sys.path.insert(0, "/home/claude/zenith-analytics/claude")
 from ig_render_v2 import *
 from ig_render_v2 import LOGO_W
@@ -17,27 +18,39 @@ def garland(c, w, y0, sag, n, seed=3):
         g.ellipse((x - 26, y - 26, x + 26, y + 26), fill=col + (70,))
         d.ellipse((x - 9, y - 12, x + 9, y + 12), fill=col)
     glow = glow.filter(ImageFilter.GaussianBlur(14)); c.alpha_composite(glow)
-def snow(c, n, seed=1):
+def snow(c, n, seed=1, ymax=None):
     rnd = random.Random(seed); d = ImageDraw.Draw(c)
     for _ in range(n):
-        x, y, r = rnd.uniform(0, c.width), rnd.uniform(0, c.height), rnd.choice([2, 2, 3, 4])
+        x, y, r = rnd.uniform(0, c.width), rnd.uniform(0, ymax or c.height), rnd.choice([2, 2, 3, 4])
         d.ellipse((x - r, y - r, x + r, y + r), fill=(255, 255, 255, rnd.randint(60, 160)))
 def putlogo(c, x, y, w=200):
     l = LOGO_W.resize((w, round(LOGO_W.height * w / LOGO_W.width)), Image.LANCZOS); c.alpha_composite(l, (x, y - l.height))
 
-# ---- пост 31.12 «Гирлянда»
-c = Image.new("RGBA", (PW, PH), NAVY + (255,)); snow(c, 160); garland(c, PW, 60, 120, 11)
+# ---- пост 31.12 «Гирлянда» с фото: Павлодарский НХЗ вечером в огнях (наш объект, zenith-invest.kz/proekty/pavlodarskii-neftekhimicheskii-zavod/, g3)
+SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "src", "pavlodarskii-nhz-g3.webp")
+def night(img):
+    # холодный вечерний тон: небо темнее и синее, огни сохраняются
+    a = np.asarray(img.convert("RGB")).astype(np.float32)
+    warm = a[..., :1] - a[..., 2:3]                # тёплые огни (R > B) не трогаем
+    k = np.clip((warm + 10) / 70, 0, 1)
+    dark = a * np.array([0.5, 0.58, 0.8])          # небо и холодные части — в вечер
+    return Image.fromarray(np.clip(dark * (1 - k) + a * k, 0, 255).astype(np.uint8), "RGB")
+ph = night(sharpen(crop(Image.open(SRC), PW, PH, fx=0.5, fy=0.5))).convert("RGBA")
+c = ph
+c.alpha_composite(vgrad(PW, PH, 0.55, 0.0, NAVY, 0.0, 0.22))
+c.alpha_composite(vgrad(PW, PH, 0.0, 0.93, (8, 10, 22), 0.36, 0.72))
+snow(c, 110, ymax=700); garland(c, PW, 40, 110, 11)
 d = ImageDraw.Draw(c)
-text(d, (M - 8, 640), "2027", fit("2027", UNB, 900, PW - 2 * M, 300), WHITE)
-text(d, (M, 760), "С Новым годом!", F(UNB, 64, 800), RED)
-lines(d, M, 900, ["Металлу — без ржавчины.", "Полам — без пыли.", "Кровлям — без протечек.", "Огню — только бенгальский."], F(ONE, 44, 500), (220, 224, 235), 62)
-putlogo(c, M, PH - M)
+text(d, (M - 8, 900), "2027", fit("2027", UNB, 900, PW - 2 * M, 260), WHITE)
+text(d, (M, 990), "С Новым годом!", F(UNB, 64, 800), RED)
+lines(d, M, 1080, ["Металлу — без ржавчины.", "Полам — без пыли.", "Кровлям — без протечек.", "Огню — только бенгальский."], F(ONE, 40, 500), (225, 228, 238), 54)
+putlogo(c, PW - M - 200, PH - M + 6)
 grain(c.convert("RGB"), 4).save(O + "2026-12-31-novyj-god.jpg", "JPEG", quality=92, optimize=True, progressive=True)
 
 # ---- сторис 31.12 квиз
 def frame_q(n, q, hint, path, bg=INK):
     c = canvas(bg); snow(c, 90, seed=n); d = ImageDraw.Draw(c)
-    text(d, (X, 330), f"Новогодний квиз · вопрос {n}", F(ONE, 36, 500), SOFT)
+    text(d, (X, 330), f"Новогодний квиз, вопрос {n}", F(ONE, 36, 500), SOFT)
     text(d, (X - 10, 900), "?", F(UNB, 520, 900), RED)
     fq = fit(max(q, key=len), UNB, 800, MAXW, 70)
     y = lines(d, X, 1080, q, fq, WHITE, int(fq.size * 1.2))
@@ -54,10 +67,15 @@ frame_q(1, ["Сколько краски уходит", "на одну покр�
 frame_a("60 тонн", "раз в 7 лет", "Столько уходит на один слой. Для сравнения: это 300 наших минимальных заказов по 200 кг.", O + "story-2026-12-31-kviz-2.jpg", RED)
 frame_q(2, ["Какого цвета", "мост Золотые Ворота", "в Сан-Франциско?"], "Подсказка: не золотого и не красного.", O + "story-2026-12-31-kviz-3.jpg")
 frame_a("International", "Orange", "«Международный оранжевый». Сначала это был грунт, но цвет так понравился, что его оставили: мост хорошо видно в тумане.", O + "story-2026-12-31-kviz-4.jpg", ORANGE)
-c = canvas(NAVY); snow(c, 220, seed=9); garland(c, W, 120, 160, 9, seed=5); d = ImageDraw.Draw(c)
-text(d, (X - 8, 900), "2027", fit("2027", UNB, 900, MAXW, 300), WHITE)
-text(d, (X, 1030), "С Новым годом!", F(UNB, 72, 800), RED)
-para(d, X, 1160, "Спасибо, что были с нами в этом году. Пусть в новом объекты сдаются в срок, а огонь будет только бенгальский.", F(ONE, 44, 500), (220, 224, 235), 60)
+# кадр 5 — праздничный, фото того же завода (правая часть кадра) в огнях
+ph = night(sharpen(crop(Image.open(SRC), W, H, fx=0.62, fy=0.5))).convert("RGBA")
+c = ph
+c.alpha_composite(vgrad(W, H, 0.6, 0.0, NAVY, 0.0, 0.2))
+c.alpha_composite(vgrad(W, H, 0.0, 0.94, (8, 10, 22), 0.38, 0.62))
+snow(c, 170, seed=9, ymax=960); garland(c, W, 120, 160, 9, seed=5); d = ImageDraw.Draw(c)
+text(d, (X - 8, 1180), "2027", fit("2027", UNB, 900, MAXW, 300), WHITE)
+text(d, (X, 1300), "С Новым годом!", F(UNB, 72, 800), RED)
+para(d, X, 1400, "Спасибо, что были с нами в этом году. Пусть в новом объекты сдаются в срок, а огонь будет только бенгальский.", F(ONE, 42, 500), (225, 228, 238), 56)
 logo(c); save(c, O + "story-2026-12-31-kviz-5.jpg")
 ims = [Image.open(O + f"story-2026-12-31-kviz-{i}.jpg").resize((432, 768)) for i in range(1, 6)]
 s = Image.new("RGB", (442 * 5 - 10, 768), "white")
