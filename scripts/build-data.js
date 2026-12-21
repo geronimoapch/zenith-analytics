@@ -304,7 +304,8 @@ const noSite = {};
   const k = p + ' | ' + r.campaignName;
   noSite[k] = (noSite[k] || 0) + usd(r) * rateFor(r.date) * factor(p);
 }));
-// ручной расход (Satu, Яндекс, SEO, ChatGPT …), равномерно по дням месяца до сегодняшнего дня
+// ручной расход (Satu, Яндекс, SEO, ChatGPT …): ключ ГГГГ-ММ — равномерно по дням месяца до сегодняшнего дня,
+// ключ ГГГГ-ММ-ДД — вся сумма в этот день
 // сайт для ручного расхода: SEO — zenith-invest (бюджет SEO на новый сайт), Яндекс — zenith-i, прочее — неизвестно
 const MANUAL_SITE = { [S.SEO]: 'invest', [S.YANDEX]: 'site', [S.CHATGPT]: 'invest' };
 const today = new Date().toISOString().slice(0, 10);
@@ -321,6 +322,13 @@ Object.entries(settings.recurringSpendKzt || {}).forEach(([p, amt]) => {
 Object.entries(manualAll).forEach(([key, byMonth]) => {
   const src = MANUAL_SRC[key] || key;
   Object.entries(byMonth).forEach(([ym, total]) => {
+    // ключ-дата (ГГГГ-ММ-ДД): вся сумма в этот день, без размазывания по месяцу
+    if (/^\d{4}-\d{2}-\d{2}$/.test(ym)) {
+      if (ym < FIRST || ym > today || (src === S.YANDEX && yandexMonths.has(ym.slice(0, 7)))) return;
+      const db = bucket(ym, src, NO_CAMPAIGN, MANUAL_SITE[src] || '', '', 'Все направления');
+      db.spn += total; db.sp += total * factor(src);
+      return;
+    }
     if (src === S.YANDEX && yandexMonths.has(ym)) return;
     const [y, m] = ym.split('-').map(Number);
     const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
