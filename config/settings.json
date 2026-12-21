@@ -101,5 +101,8 @@
   ],
   "recurringSpendKzt": {
     "SEO": 350000
+  },
+  "recurringSpendUntil": {
+    "SEO": "2026-12"
   }
 }

@@ -316,6 +316,9 @@ Object.entries(settings.recurringSpendKzt || {}).forEach(([p, amt]) => {
   const [ty, tm] = today.slice(0, 7).split('-').map(Number);
   for (let y = fy, m = fm; y < ty || (y === ty && m <= tm); m === 12 ? (y++, m = 1) : m++) {
     const ym = y + '-' + String(m).padStart(2, '0');
+    // recurringSpendUntil: последний месяц, за который платим (дальше 0)
+    const until = (settings.recurringSpendUntil || {})[p];
+    if (until && ym > until) continue;
     if (manualAll[p][ym] === undefined) manualAll[p][ym] = amt;
   }
 });
