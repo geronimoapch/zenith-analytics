@@ -37,6 +37,57 @@ async function getJson(url) {
   }
 }
 
+// Расход, клики и показы по дням и объявлениям
+async function fetchAds(acc, since, until) {
+  const params = new URLSearchParams({
+    access_token: process.env.META_ACCESS_TOKEN,
+    level: 'ad',
+    time_increment: '1',
+    time_range: JSON.stringify({ since, until }),
+    fields: 'campaign_id,campaign_name,adset_id,ad_id,ad_name,spend,clicks,impressions,actions',
+    limit: '500',
+  });
+  let url = `${API}/${acc}/insights?${params}`;
+  const out = [];
+  while (url) {
+    const d = await getJson(url);
+    (d.data || []).forEach((x) => out.push({
+      date: x.date_start,
+      campaignId: String(x.campaign_id),
+      campaignName: x.campaign_name,
+      adsetId: String(x.adset_id),
+      adId: String(x.ad_id),
+      adName: x.ad_name,
+      spendUsd: Number(x.spend || 0),
+      clicks: Number(x.clicks || 0),
+      impressions: Number(x.impressions || 0),
+      leads: pickLeads(x.actions),
+    }));
+    url = d.paging && d.paging.next ? d.paging.next : null;
+  }
+  return out;
+}
+
+// id объявления -> utm_content, если в ссылке стоит имя баннера (poly_2_calc), а не {{ad.id}}
+async function fetchLabels(acc) {
+  const params = new URLSearchParams({
+    access_token: process.env.META_ACCESS_TOKEN,
+    fields: 'id,creative{url_tags,object_story_spec,asset_feed_spec}',
+    limit: '50',
+  });
+  let url = `${API}/${acc}/ads?${params}`;
+  const out = {};
+  while (url) {
+    const d = await getJson(url);
+    (d.data || []).forEach((x) => {
+      const m = JSON.stringify(x.creative || {}).match(/utm_content=([^&"\\#]+)/);
+      if (m && !/\{\{|%7B/i.test(m[1])) out[String(x.id)] = decodeURIComponent(m[1]);
+    });
+    url = d.paging && d.paging.next ? d.paging.next : null;
+  }
+  return out;
+}
+
 async function main() {
   need(['META_ACCESS_TOKEN', 'META_AD_ACCOUNT_ID']);
   let acc = String(process.env.META_AD_ACCOUNT_ID).trim();
@@ -70,7 +121,16 @@ async function main() {
     url = d.paging && d.paging.next ? d.paging.next : null;
   }
 
-  writeRaw('meta-ads.json', { fetchedAt: new Date().toISOString(), from, to, rows });
+  // Расход по объявлениям (баннерам) и их метки utm_content — чтобы привязать квал к кампании и баннеру.
+  // Если этот шаг не удался, расход по кампаниям всё равно сохраняем.
+  let ads = [];
+  const labels = {};
+  try {
+    ads = await fetchAds(acc, settings.statsFrom || '2026-11-01', to);
+    Object.assign(labels, await fetchLabels(acc));
+  } catch (e) { console.log('Meta: разбивка по баннерам получена не полностью: ' + e.message); }
+
+  writeRaw('meta-ads.json', { fetchedAt: new Date().toISOString(), from, to, rows, ads, labels });
   console.log(`Meta Ads: ${rows.length} строк, ${new Set(rows.map((r) => r.campaignId)).size} кампаний, ${from}..${to}`);
 }
 

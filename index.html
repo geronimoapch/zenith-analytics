@@ -75,6 +75,8 @@
   tr.s td{cursor:pointer;font-weight:600}
   tr.s:hover td{background:var(--chip)}
   tr.c2 td:first-child{padding-left:58px}
+  tr.c2.s td{font-weight:400}
+  tr.c3 td:first-child{padding-left:86px;white-space:normal;min-width:260px}
   @media (max-width:600px){ .kpi .v{font-size:18px} }
 </style>
 </head>
@@ -224,6 +226,7 @@ function cells(a, qk){
 const HEAD = ['', 'Расход', 'Лиды (чистые)', 'Цена лида', 'Квалы', 'Цена квала', '% квалов', 'Оплаты', 'Выручка'];
 
 const qkey = (a, b) => encodeURIComponent(JSON.stringify([group, a, b]));
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const DM = (d) => d.slice(8) + '.' + d.slice(5, 7);
 function qlist(key, sk, topFn, subFn, src){
   const list = (src === 'pays' ? (DATA.pays || []) : (DATA.quals || [])).filter((q) => q.d >= range.from && q.d <= range.to &&
@@ -235,7 +238,7 @@ function qlist(key, sk, topFn, subFn, src){
     list.map((q) => '<tr><td><a href="https://' + DATA.portal + '/crm/deal/details/' + q.id + '/" target="_blank" rel="noopener">№' + q.id + '</a></td>' +
       '<td>' + DM(q.d) + '</td>' +
       '<td>' + q.p + why(q.r) + '</td>' +
-      '<td>' + (q.c || '—') + '</td>' +
+      '<td>' + (q.c || '—') + (q.b ? '<div class="why">' + esc(q.b) + '</div>' : '') + '</td>' +
       '<td>' + (SITE_LABEL[q.s || ''] || q.s) + why(q.sh) + '</td>' +
       '<td>' + (q.m || '—') + '</td>' +
       '<td>' + (q.n || '—') + why(q.nh) + '</td>' +
@@ -297,9 +300,21 @@ function render(){  const rows = DATA.rows.filter((r) => r.d >= range.from && r.
             const topS = (r) => top(r) + '\u0001' + (r.s || '');
             const campMap = aggregate(subRows.filter((r) => (r.s || '') === s), sub);
             [...campMap.entries()].sort(bySpend).forEach(([ck, ca]) => {
-              html += `<tr class="c c2"><td>${ck.replace(/ — (Сайт|Ленд)$/, '')}</td>${cells(ca, qkey(keyS, ck))}</tr>`;
+              // кампания -> баннеры (Meta) или группы (Google), если они известны
+              const campRows = subRows.filter((r) => (r.s || '') === s && sub(r) === ck);
+              const hasB = campRows.some((r) => r.b);
+              const cid = 'camp|' + keyS + '|' + ck, cOpen = hasB && open.has(cid);
+              html += `<tr class="c c2 ${hasB ? 's' : ''} ${cOpen ? 'open' : ''}" data-id="${encodeURIComponent(cid)}"><td>${hasB ? '<span class="arrow">▸</span>' : ''}${esc(ck.replace(/ — (Сайт|Ленд)$/, ''))}</td>${cells(ca, qkey(keyS, ck))}</tr>`;
               if (qopen.has(qkey(keyS, ck))) html += qlist(keyS, ck, topS, sub);
               if (qopen.has('p' + qkey(keyS, ck))) html += qlist(keyS, ck, topS, sub, 'pays');
+              if (cOpen) {
+                const keyC = keyS + '\u0001' + ck, topC = (r) => topS(r) + '\u0001' + sub(r), subB = (r) => r.b || '';
+                [...aggregate(campRows, subB).entries()].sort(bySpend).forEach(([bk, ba]) => {
+                  html += `<tr class="c c3"><td>${bk ? esc(bk) : '<span class="dim">' + (key === 'Google Ads' ? 'группа' : 'баннер') + ' не определён' + (key === 'Google Ads' ? 'а' : '') + '</span>'}</td>${cells(ba, qkey(keyC, bk))}</tr>`;
+                  if (qopen.has(qkey(keyC, bk))) html += qlist(keyC, bk, topC, subB);
+                  if (qopen.has('p' + qkey(keyC, bk))) html += qlist(keyC, bk, topC, subB, 'pays');
+                });
+              }
             });
           }
         });

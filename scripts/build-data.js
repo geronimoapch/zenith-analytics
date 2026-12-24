@@ -228,16 +228,71 @@ function utmFamily(src, utmCampaign) {
   return /^\d+$/.test(raw) ? '(метка-id, не найден в кабинете)' : '(метка не распознана)';
 }
 
+// ================= БАННЕРЫ (Meta) И ГРУППЫ (Google) =================
+// В метках сделки Meta: utm_content = id объявления или имя баннера, utm_term = id группы объявлений.
+// По группе точно известна кампания, даже если utm_campaign у двух кампаний одинаковый (Полы основная и QL-тест).
+// Google: utm_content = id группы (Performance Max — группы объектов) и через «_» id объявления;
+// у старых сделок группа найдена по gclid (fetch-google-clicks.js).
+// Справочник хранится в data.json, чтобы привязка не терялась, если кабинет в этот раз не выгрузился.
+const adIndex = (() => {
+  const p = (prevData && prevData.adIndex) || {};
+  return { adsets: { ...p.adsets }, ads: { ...p.ads }, groups: { ...p.groups } };
+})();
+(meta.ads || []).forEach((r) => {
+  adIndex.adsets[r.adsetId] = { c: r.campaignId, n: r.campaignName };
+  adIndex.ads[r.adId] = { a: r.adsetId, n: r.adName, ...((meta.labels || {})[r.adId] ? { l: meta.labels[r.adId] } : {}) };
+});
+(google.groups || []).forEach((r) => { adIndex.groups[r.groupId] = { c: r.campaignId, n: r.groupName, cn: r.campaignName }; });
+const clickGroups = rawFile('google-clicks.json', { groups: (prevData && prevData.clickGroups) || {} }).groups;
+
+// -> { fam, b }: fam — кампания по id группы ('' если неизвестна), b — баннер или группа
+function adOf(src, utm, dealId) {
+  const u = utm || {};
+  const content = String(u.content || '').trim(), term = String(u.term || '').trim();
+  if (src === S.META) {
+    let ad = adIndex.ads[content];
+    if (!ad && content) {
+      // имя баннера вместо id: ищем объявление с такой меткой в этой же группе
+      const hit = Object.values(adIndex.ads).filter((x) => x.l === content && x.a === term);
+      if (hit.length === 1) ad = hit[0];
+    }
+    const set = adIndex.adsets[term] || (ad && adIndex.adsets[ad.a]);
+    return { fam: set ? cabinetFamily(src, set.c, set.n) : '', b: ad ? ad.n : '' };
+  }
+  if (src === S.GOOGLE) {
+    const g = adIndex.groups[(content.match(/^(\d+)(_\d*)?$/) || [])[1]] || adIndex.groups[clickGroups[String(dealId)]];
+    return { fam: g ? cabinetFamily(src, g.c, g.cn) : '', b: g ? g.n : '' };
+  }
+  return { fam: '', b: '' };
+}
+
+// Делит расход кампании за день на баннеры или группы. Остаток (удалённые объявления) остаётся без баннера,
+// поэтому сумма по кампании всегда равна расходу из кабинета.
+function splitSpend(list, usdOf, convOf, nameOf) {
+  const m = new Map();
+  (list || []).forEach((r) => {
+    const k = r.date + '|' + r.campaignId;
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push({ b: nameOf(r), usd: usdOf(r), clicks: r.clicks, impressions: r.impressions, conv: convOf(r) });
+  });
+  return (r) => {
+    const total = { b: '', usd: usdOf(r), clicks: r.clicks, impressions: r.impressions, conv: convOf(r) };
+    const parts = m.get(r.date + '|' + r.campaignId) || [];
+    const rest = parts.reduce((a, p) => ({ ...a, usd: a.usd - p.usd, clicks: a.clicks - p.clicks, impressions: a.impressions - p.impressions, conv: a.conv - p.conv }), total);
+    return Math.abs(rest.usd) > 0.005 || rest.clicks || rest.impressions || Math.abs(rest.conv) > 0.005 ? [...parts, rest] : parts;
+  };
+}
+
 // ================= КОПИЛКА СТРОК =================
-// d день, p источник, c кампания/подпись, s сайт, m способ, n направление
+// d день, p источник, c кампания/подпись, s сайт, m способ, n направление, b баннер (Meta) или группа (Google)
 const rows = new Map();
 // С 1 декабря 2026 реклама и SEO идут на zenith-invest.kz, но лендинги lp.zenith-i.kz остаются лендингами,
 // а zenith-i.kz — zenith-i (владелец 15.12: сайт по полному адресу в «Дополнительно об источнике»).
 const LP_END = '2026-12-01';
-function bucket(d, p, c, s = '', m = '', n = '') {
-  const k = [d, p, c, s, m, n].join('|');
+function bucket(d, p, c, s = '', m = '', n = '', b = '') {
+  const k = [d, p, c, s, m, n, b].join('|');
   let r = rows.get(k);
-  if (!r) { r = { d, p, c, s, m, n, sp: 0, spn: 0, usd: 0, cl: 0, im: 0, cv: 0, l: 0, cn: 0, q: 0, pay: 0, rev: 0 }; rows.set(k, r); }
+  if (!r) { r = { d, p, c, s, m, n, ...(b ? { b } : {}), sp: 0, spn: 0, usd: 0, cl: 0, im: 0, cv: 0, l: 0, cn: 0, q: 0, pay: 0, rev: 0 }; rows.set(k, r); }
   return r;
 }
 
@@ -255,19 +310,22 @@ const exclude = (settings.excludeCampaignKeywords || []).map((k) => k.toLowerCas
 const excluded = (name) => exclude.some((k) => String(name || '').toLowerCase().includes(k));
 const famDir = (fam, name) => dirOf(fam) || dirOf(name) || NO_DIR;
 
+const googleParts = splitSpend(google.groups, (r) => r.costUsd, (r) => r.conversions, (r) => r.groupName);
 google.rows.forEach((r) => {
   if (r.date < FIRST || excluded(r.campaignName)) return;
   const fam = cabinetFamily(S.GOOGLE, r.campaignId, r.campaignName);
-  const b = bucket(r.date, S.GOOGLE, fam, siteOfText(r.campaignName), '', famDir(fam, r.campaignName));
-  const net = r.costUsd * rateFor(r.date);
-  b.usd += r.costUsd; b.spn += net; b.sp += net * factor(S.GOOGLE);
-  b.cl += r.clicks; b.im += r.impressions; b.cv += r.conversions;
+  googleParts(r).forEach((x) => {
+    const b = bucket(r.date, S.GOOGLE, fam, siteOfText(r.campaignName), '', famDir(fam, r.campaignName), x.b);
+    const net = x.usd * rateFor(r.date);
+    b.usd += x.usd; b.spn += net; b.sp += net * factor(S.GOOGLE);
+    b.cl += x.clicks; b.im += x.impressions; b.cv += x.conv;
+  });
 });
 let googleStale = false;
 if (googleMissing && prevData) {
   googleStale = true;
   prevData.rows.filter((r) => (r.p === 'Google' || r.p === S.GOOGLE) && (r.sp || r.usd)).forEach((r) => {
-    const b = bucket(r.d, S.GOOGLE, r.c, r.s !== undefined ? r.s : siteOfText(r.c), '', r.n || famDir(r.c, ''));
+    const b = bucket(r.d, S.GOOGLE, r.c, r.s !== undefined ? r.s : siteOfText(r.c), '', r.n || famDir(r.c, ''), r.b);
     b.sp += r.sp; b.spn += r.spn || 0; b.usd += r.usd || 0; b.cl += r.cl; b.im += r.im; b.cv += r.cv;
   });
 }
@@ -276,17 +334,20 @@ let metaStale = false;
 if (metaMissing && prevData) {
   metaStale = true;
   prevData.rows.filter((r) => (r.p === 'Meta' || r.p === S.META) && (r.sp || r.usd)).forEach((r) => {
-    const b = bucket(r.d, S.META, r.c, r.s !== undefined ? r.s : siteOfText(r.c), '', r.n || famDir(r.c, ''));
+    const b = bucket(r.d, S.META, r.c, r.s !== undefined ? r.s : siteOfText(r.c), '', r.n || famDir(r.c, ''), r.b);
     b.sp += r.sp; b.spn += r.spn || 0; b.usd += r.usd || 0; b.cl += r.cl; b.im += r.im; b.cv += r.cv;
   });
 }
+const metaParts = splitSpend(meta.ads, (r) => r.spendUsd, (r) => r.leads, (r) => r.adName);
 meta.rows.forEach((r) => {
   if (r.date < FIRST || excluded(r.campaignName)) return;
   const fam = cabinetFamily(S.META, r.campaignId, r.campaignName);
-  const b = bucket(r.date, S.META, fam, siteOfText(r.campaignName), '', famDir(fam, r.campaignName));
-  const net = r.spendUsd * rateFor(r.date);
-  b.usd += r.spendUsd; b.spn += net; b.sp += net * factor(S.META);
-  b.cl += r.clicks; b.im += r.impressions; b.cv += r.leads;
+  metaParts(r).forEach((x) => {
+    const b = bucket(r.date, S.META, fam, siteOfText(r.campaignName), '', famDir(fam, r.campaignName), x.b);
+    const net = x.usd * rateFor(r.date);
+    b.usd += x.usd; b.spn += net; b.sp += net * factor(S.META);
+    b.cl += x.clicks; b.im += x.impressions; b.cv += x.conv;
+  });
 });
 // Яндекс.Директ из API (в тенге). Если за месяц есть API, ручной ввод за месяц не используется.
 const yandexMonths = new Set();
@@ -513,7 +574,10 @@ leads.forEach((x) => {
   const a = attribute(x);
   if (x.fromSales) a.rule = 'сделку завели сразу в продажах, заявки нет · ' + a.rule;
   x.eff = a.src;
-  const fam = HAS_API.has(a.src) ? (ov.family || utmFamily(a.src, (a.utm || {}).campaign)) : '';
+  const ad = adOf(a.src, a.utm, a.utm === x.utm ? x.id : '');
+  const fam = HAS_API.has(a.src) ? (ov.family || ad.fam || utmFamily(a.src, (a.utm || {}).campaign)) : '';
+  // ручная правка кампании сильнее меток: баннер другой кампании к ней не приписываем
+  const bn = ov.family && ov.family !== ad.fam ? '' : ad.b;
   const site = ov.site !== undefined ? { s: ov.site, how: 'ручная правка сделки' } : siteOfLead(x, a);
   const m = methodOf(x);
   const page = pageOf(x);
@@ -531,11 +595,11 @@ leads.forEach((x) => {
   if (HAS_API.has(a.src)) c = fam;
   else if (a.src === S.NONE || a.src === S.REPEAT || a.src === S.SITEUNK) c = channelOf(x.sourceName || x.source, x.sdesc);
   else c = n;
-  x.family = c; x.site = site.s; x.m = m; x.n = n; x.rule = a.rule; x.sh = site.how; x.nh = nh;
-  const b = bucket(x.day, a.src, c, site.s, m, n);
+  x.family = c; x.site = site.s; x.m = m; x.n = n; x.b = bn; x.rule = a.rule; x.sh = site.how; x.nh = nh;
+  const b = bucket(x.day, a.src, c, site.s, m, n, bn);
   b.l += 1;
   if (clean) b.cn += 1;
-  if (qual) { b.q += 1; qualList.push({ id: x.id, d: x.day, s: site.s, p: a.src, c, m, n, r: a.rule, sh: site.how, nh }); }
+  if (qual) { b.q += 1; qualList.push({ id: x.id, d: x.day, s: site.s, p: a.src, c, ...(bn ? { b: bn } : {}), m, n, r: a.rule, sh: site.how, nh }); }
   if (x.day >= STAT_FROM && clean) {
     ruleStats[a.rule] = (ruleStats[a.rule] || 0) + 1;
     siteStats[site.how] = (siteStats[site.how] || 0) + 1;
@@ -576,7 +640,7 @@ bxSales.rows.forEach((s) => {
   const payDay = day(s.closed) || day(s.modified);
   if (!payDay || payDay < FIRST) return;
   pay.total++;
-  let platform = null, camp = NO_CAMPAIGN, site = '', m = '', n = '', r = '', nh = '';
+  let platform = null, camp = NO_CAMPAIGN, site = '', m = '', n = '', r = '', nh = '', bn = '';
   const cands = s.contact ? byContact.get(s.contact) : null;
   if (!s.contact) pay.noContact++;
   // Повторная продажа (клиент уже покупал): берём только свежую заявку с меткой (за 60 дней до сделки), иначе «Повторный клиент»
@@ -587,18 +651,18 @@ bxSales.rows.forEach((s) => {
     const first = rep
       ? cands.filter((x) => x.day <= limit && x.day >= from).slice(-1)[0] || null
       : cands.find((x) => x.day <= limit) || null;
-    if (first) { platform = first.eff; camp = first.family; site = first.site || ''; m = first.m; n = first.n; nh = first.nh || ''; r = 'заявка клиента №' + first.id + ': ' + (first.rule || ''); pay.viaContact++; }
+    if (first) { platform = first.eff; camp = first.family; bn = first.b || ''; site = first.site || ''; m = first.m; n = first.n; nh = first.nh || ''; r = 'заявка клиента №' + first.id + ': ' + (first.rule || ''); pay.viaContact++; }
   }
   if (!platform) {
     const o = own(s);
-    if (o) { platform = o; camp = HAS_API.has(o) ? utmFamily(o, s.utm.campaign) : dirOf(s.utm.campaign) || NO_DIR; site = siteOfText([s.utm.campaign, s.utm.content].join(' ')); r = 'своя метка продажи'; pay.viaOwnUtm++; }
+    if (o) { const ad = adOf(o, s.utm, s.id); bn = ad.b; platform = o; camp = HAS_API.has(o) ? ad.fam || utmFamily(o, s.utm.campaign) : dirOf(s.utm.campaign) || NO_DIR; site = siteOfText([s.utm.campaign, s.utm.content].join(' ')); r = 'своя метка продажи'; pay.viaOwnUtm++; }
   }
   if (!platform && rep) {
     const c = ctCard.get(okId(s.contact) || '');
     const ls = allByContact.get(s.contact) || [];
     const srcName = s.sourceName || (ls.find((x) => x.sourceName) || {}).sourceName || (c && c.sourceName) || histSrc.get(String(s.contact)) || '';
     const o = repeatOrigin(s);
-    if (o.src) { platform = o.src; camp = HAS_API.has(o.src) ? utmFamily(o.src, (o.utm || {}).campaign) : NO_DIR; site = siteOfLead({ ...o.ref, day: day(o.ref.created), utm: o.ref.utm || {} }, { src: o.src, utm: o.utm }).s; m = methodOf(o.ref) || ''; }
+    if (o.src) { const ad = adOf(o.src, o.utm, ''); bn = ad.b; platform = o.src; camp = HAS_API.has(o.src) ? ad.fam || utmFamily(o.src, (o.utm || {}).campaign) : NO_DIR; site = siteOfLead({ ...o.ref, day: day(o.ref.created), utm: o.ref.utm || {} }, { src: o.src, utm: o.utm }).s; m = methodOf(o.ref) || ''; }
     else { platform = S.REPEAT; camp = channelOf(srcName); }
     n = dirOf(s.title) || ''; nh = n ? 'название сделки' : ''; r = repeatRule(o); pay.repeat++;
   }
@@ -606,7 +670,9 @@ bxSales.rows.forEach((s) => {
     const pool = itemsOf(s).filter((it) => it.own && day(it.created) <= payDay).sort((a, b) => (a.created < b.created ? -1 : 1));
     if (pool.length) {
       const h = pool[0];
-      platform = h.own; camp = h.ref.family || (HAS_API.has(h.own) ? utmFamily(h.own, h.utm.campaign) : NO_DIR);
+      const ad = adOf(h.own, h.utm, h.id);
+      bn = h.ref.family ? h.ref.b || '' : ad.b;
+      platform = h.own; camp = h.ref.family || (HAS_API.has(h.own) ? ad.fam || utmFamily(h.own, h.utm.campaign) : NO_DIR);
       // сделка из истории могла не быть заявкой (её завели сразу в продажах) — тогда сайт и способ считаем по ней самой
       const hs = h.ref.site !== undefined ? { s: h.ref.site } : siteOfLead({ ...h.ref, day: day(h.ref.created), utm: h.ref.utm || {} }, { src: h.own, utm: h.utm });
       site = hs.s; m = h.ref.m || methodOf(h.ref) || ''; n = h.ref.n || ''; r = 'история клиента: сделка №' + h.id; pay.viaHistory++;
@@ -615,7 +681,7 @@ bxSales.rows.forEach((s) => {
   if (!platform) {
     const c = ctCard.get(okId(s.contact) || '');
     const cs = c && sourceOf(c.utm, s.id);
-    if (cs && REAL.has(cs.src)) { platform = cs.src; camp = HAS_API.has(cs.src) ? utmFamily(cs.src, c.utm.campaign) : NO_DIR; r = 'метки в карточке контакта'; pay.viaContactUtm++; }
+    if (cs && REAL.has(cs.src)) { const ad = adOf(cs.src, c.utm, ''); bn = ad.b; platform = cs.src; camp = HAS_API.has(cs.src) ? ad.fam || utmFamily(cs.src, c.utm.campaign) : NO_DIR; r = 'метки в карточке контакта'; pay.viaContactUtm++; }
   }
   if (!platform && /satu/i.test(String(s.sourceName || ''))) { platform = S.SATU; r = 'источник Satu в Битриксе'; }
   if (!platform) {
@@ -629,9 +695,9 @@ bxSales.rows.forEach((s) => {
   if (nCover) { n = nCover; nh = 'тип покрытия'; }
   else if (!n || n === NO_DIR) { const t = dirOf(s.title); if (t) { n = t; nh = 'название сделки'; } }
   if (payDay >= STAT_FROM) { coverStats.pays++; if (nCover) coverStats.paysTyped++; }
-  const b = bucket(payDay, platform, camp, site, m, n || NO_DIR);
+  const b = bucket(payDay, platform, camp, site, m, n || NO_DIR, bn);
   b.pay += 1; b.rev += s.amount;
-  payList.push({ id: s.id, d: payDay, s: b.s, p: platform, c: camp, m: b.m, n: b.n, a: Math.round(s.amount), r, nh: nh || 'не определено', mg: mgrName(s.mgr) });
+  payList.push({ id: s.id, d: payDay, s: b.s, p: platform, c: camp, ...(bn ? { b: bn } : {}), m: b.m, n: b.n, a: Math.round(s.amount), r, nh: nh || 'не определено', mg: mgrName(s.mgr) });
 });
 
 // ================= ИТОГ =================
@@ -648,6 +714,8 @@ const output = {
   schema: 2,
   rates,
   commission: comm,
+  adIndex,
+  clickGroups,
   portal: settings.bitrixPortal || 'macron.bitrix24.kz',
   rows: outRows,
   pays: payList.sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : Number(b.id) - Number(a.id))),

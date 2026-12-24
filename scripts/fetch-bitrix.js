@@ -157,7 +157,7 @@ async function listDeals(categoryId, from) {
   const select = [
     'ID', 'TITLE', 'STAGE_ID', 'CATEGORY_ID', 'DATE_CREATE', 'DATE_MODIFY', 'CLOSEDATE', 'OPPORTUNITY',
     'CONTACT_ID', 'COMPANY_ID', 'TYPE_ID', 'SOURCE_ID', 'SOURCE_DESCRIPTION',
-    'UTM_SOURCE', 'UTM_MEDIUM', 'UTM_CAMPAIGN', 'UTM_CONTENT', 'UTM_TERM', COVER_FIELD, 'ASSIGNED_BY_ID',
+    'UTM_SOURCE', 'UTM_MEDIUM', 'UTM_CAMPAIGN', 'UTM_CONTENT', 'UTM_TERM', COVER_FIELD, 'ASSIGNED_BY_ID', 'COMMENTS',
   ];
   const out = [];
   let start = 0;
@@ -226,6 +226,8 @@ async function main() {
     ptype: [].concat(x[COVER_FIELD] || []).filter(Boolean).map((v) => cover[v] || String(v)),
     company: x.COMPANY_ID && x.COMPANY_ID !== '0' ? x.COMPANY_ID : null,
     mgr: x.ASSIGNED_BY_ID ? String(x.ASSIGNED_BY_ID) : null,
+    // из комментария берём только gclid, сам текст не сохраняем
+    gclid: (String(x.COMMENTS || '').match(/gclid:\s*([\w-]{20,})/) || [])[1] || (/google/i.test(x.UTM_SOURCE || '') && /^[\w-]{20,}$/.test(x.UTM_TERM || '') ? x.UTM_TERM : ''),
     utm: { source: x.UTM_SOURCE || '', medium: x.UTM_MEDIUM || '', campaign: x.UTM_CAMPAIGN || '', content: x.UTM_CONTENT || '', term: x.UTM_TERM || '' },
   });
 
