@@ -98,6 +98,8 @@ utm_source=meta&utm_medium=paid&utm_campaign={{campaign.id}}&utm_content={{ad.id
 
 Чтобы не делать это вручную в каждом объявлении, в Ads Manager можно выделить все объявления и массово поправить поле.
 
+**Как квал привязывается к баннеру.** По `utm_term` (id группы объявлений) дашборд узнаёт кампанию Meta, даже если `utm_campaign` у двух кампаний одинаковый. По `utm_content` (id объявления или имя баннера из ссылки) — баннер. В Google `utm_content` = `{adgroupid}_{creative}` в поиске и КМС, `{assetgroupid}` в Performance Max. Для сделок Google до 24.12.2026 группа ищется по gclid (`scripts/fetch-google-clicks.js`), Performance Max там доступен только до кампании. На странице баннеры и группы открываются кликом по кампании.
+
 **Яндекс и Сату.** `utm_source=yandex` и `utm_source=satu`. API у них нет, поэтому расход вносится руками (ниже). Название кампании в метке для них не важно: считается общий итог по каналу.
 
 **На сайте.** Убедись, что формы передают UTM в сделку Битрикса в поля `UTM_SOURCE`, `UTM_MEDIUM`, `UTM_CAMPAIGN`, `UTM_CONTENT`, `UTM_TERM`. Это у вас уже работает.
