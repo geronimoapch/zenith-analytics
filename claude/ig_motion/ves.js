@@ -85,7 +85,7 @@ function pop(s, x, y, px, fill, p, o = {}) { // текст выпрыгивае�
 }
 function lines(L, y, px, lh, fill, t, t0, t1 = 99, o = {}) {
   const a = 1 - prog(t, t1, t1 + .18); if (a <= 0) return; g.save(); g.globalAlpha = a;
-  L.forEach((s, i) => pop(s, 80, y + i * lh, fit(s, 920, px, o.w), fill, prog(t, t0 + i * .1, t0 + i * .1 + .35), o)); g.restore();
+  L.forEach((s, i) => pop(s, 80, y + i * lh, fit(s, 880, px, o.w), fill, prog(t, t0 + i * .1, t0 + i * .1 + .35), o)); g.restore();
 }
 function head(small, a, b, unit, y, t, t0, t1, color) { // «материал» + цифра, которая набегает до диапазона
   const al = 1 - prog(t, t1, t1 + .18); if (al <= 0 || t < t0) return; g.save(); g.globalAlpha = al;
@@ -99,11 +99,12 @@ const tB = 3.0, tC = 6.6, tD = 11.2, tE = 16.6, tF = 22.8;
 window.DURATION = 27.6;
 window.CUES = { hits: [.55, tC + .45, tD + 1.0, tE + 1.0], ticks: [tB + .3, tC - .1], pops: tiles.map((_, i) => tC + .5 + (i < 25 ? i * .022 : 1.3 + (i - 25) * .022)), trucks: tD + 2.3, wave: tD + 1.0, paint: [tE + 1.3, tE + 3.3], end: tF };
 const keys = [ // время, цель x,y,z, ширина кадра в метрах
-  [0, 0, 1.6, TZ, 7.5], [tB - .2, 0, 1.6, TZ, 8.4], [tB + .4, 0, .9, TZ, 10], [tC - .1, 0, .9, TZ, 11], [tC + .9, 0, .8, TZ, 16.8], [tD, 0, .8, TZ, 18.2], [tD + 1.0, -1, 3, 1, 56], [tE, -1, 3, 1, 59], [tE + .9, FRX, 8, FRZ, 53], [tF - .1, FRX, 8, FRZ, 51], [tF + 1.1, 0, 4, -19, 114], [40, 0, 4, -19, 111]];
+  [0, 0, 1.6, TZ, 7.5], [tB - .2, 0, 1.6, TZ, 8.4], [tB + .4, 0, .9, TZ, 10], [tC - .1, 0, .9, TZ, 11], [tC + .9, 0, .8, TZ, 16.8], [tD, 0, .8, TZ, 18.2], [tD + 1.0, -1, 3, 1, 56], [tE, -1, 3, 1, 59], [tE + .9, FRX, 8, FRZ, 58], [tF - .1, FRX, 8, FRZ, 56], [tF + 1.1, 0, 4, -19, 114], [40, 0, 4, -19, 111]];
 function camera(t, shake) {
   let i = 0; while (i < keys.length - 2 && keys[i + 1][0] <= t) i++; const a = keys[i], b = keys[i + 1], p = (b[0] - a[0]) > 1.6 ? prog(t, a[0], b[0]) : io(prog(t, a[0], b[0]));
   const x = mix(a[1], b[1], p), y = mix(a[2], b[2], p), z = mix(a[3], b[3], p), w = Math.exp(mix(Math.log(a[4]), Math.log(b[4]), p)), h = w * H / W, spin = Math.PI / 4 + .1 * Math.sin(t * .35);
-  cam.left = -w / 2; cam.right = w / 2; cam.top = h / 2 + shake * w * .022; cam.bottom = -h / 2 + shake * w * .022; cam.position.set(x + 200 * Math.sin(spin), y + 165, z + 200 * Math.cos(spin)); cam.lookAt(x, y, z); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  cam.left = -w / 2; cam.right = w / 2; const lift = (shake * .022 - .074) * w; cam.top = h / 2 + lift; cam.bottom = -h / 2 + lift; // .074: сцена выше центра, низ занят интерфейсом Рилс
+  cam.position.set(x + 200 * Math.sin(spin), y + 165, z + 200 * Math.cos(spin)); cam.lookAt(x, y, z); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   const r = Math.min(w * .95, 75); Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 420 }); sun.shadow.camera.updateProjectionMatrix(); sun.position.set(x - 60, 150, z + 45); sun.target.position.set(x, 0, z);
 }
 const project = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(cam); return [(v.x + 1) * W / 2, (1 - v.y) * H / 2]; };
@@ -138,30 +139,30 @@ window.seek = t => {
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(R.domElement, 0, 0);
 
   // A
-  lines(['На сколько', 'метров', 'хватит?'], 440, 150, 150, C.white, t, .75, tB - .15, { shadow: C.ink });
+  lines(['На сколько', 'метров', 'хватит?'], 360, 150, 150, C.white, t, .75, tB - .15, { shadow: C.ink });
   // B: рулетка, которую зритель останавливает пальцем
   if (t > tB && t < tC) {
     const a = 1 - prog(t, tC - .2, tC), vals = [50, 300, 1300, 10, 800, 25, 500, 1000, 100, 3000, 25, 650]; g.save(); g.globalAlpha = a;
-    const k = back(prog(t, tB, tB + .35)), x = (t - tB) * 9, n = Math.floor(x), f = x - n; g.translate(540, 560); g.scale(k, k);
+    const k = back(prog(t, tB, tB + .35)), x = (t - tB) * 9, n = Math.floor(x), f = x - n; g.translate(540, 470); g.scale(k, k);
     g.fillStyle = C.ink; g.beginPath(); g.roundRect(-460, -160, 920, 330, 60); g.fill(); g.fillStyle = C.yellow; g.beginPath(); g.roundRect(-460, -178, 920, 330, 60); g.fill();
     g.save(); g.beginPath(); g.rect(-450, -170, 900, 314); g.clip(); g.fillStyle = C.ink; g.textAlign = 'center'; g.font = font(215); const e = io(clamp(f / .45));
     for (const [d, i] of [[e * 330 - 330, n + 1], [e * 330, n]]) g.fillText(spaced(vals[i % vals.length]) + ' м²', 0, 62 + d); g.restore(); g.restore();
-    lines(['Зажмите экран', 'и поймайте свой ответ'], 1450, 92, 100, C.white, t, tB + .2, tC - .2, { shadow: C.ink });
+    lines(['Нажмите на паузу', 'и поймайте свой ответ'], 1375, 84, 94, C.white, t, tB + .2, tC - .2, { shadow: C.ink });
   }
   // C, D, E
-  head('Топпинг для пола, 4–8 кг/м²', 25, [50, tC + 1.9], 'м²', 370, t, tC + .5, tD, C.yellow);
-  lines(['Одна фура, и место', 'закончилось'], 1420, 88, 98, C.white, t, tC + 3.0, tD, { shadow: C.ink });
-  head('Полипласт Грунт-УР, 150–200 г/м²', 1000, [1300, tD + 4.0], 'м²', 370, t, tD + 1.1, tE, C.mint);
-  lines(['А тут их встанет 24.', 'И это в один слой'], 1450, 88, 98, C.white, t, tD + 3.1, tE, { shadow: C.ink });
-  head('АНТИКОР СПРИНТ, 150–250 г/м²', 800, [1300, tE + 2.4], 'м²', 370, t, tE + 1.1, tF, C.yellow);
-  lines(['А это металл,', 'один слой'], 1500, 88, 98, C.white, t, tE + 1.5, tE + 3.25, { shadow: C.ink });
-  lines(['Но слоёв нужно 2–3.', 'Выйдет 270–650 м²'], 1500, 88, 98, C.white, t, tE + 3.5, tF, { shadow: C.ink });
+  head('Топпинг для пола, 4–8 кг/м²', 25, [50, tC + 1.9], 'м²', 300, t, tC + .5, tD, C.yellow);
+  lines(['Одна фура, и место', 'закончилось'], 1375, 84, 94, C.white, t, tC + 3.0, tD, { shadow: C.ink });
+  head('Полипласт Грунт-УР, 150–200 г/м²', 1000, [1300, tD + 4.0], 'м²', 300, t, tD + 1.1, tE, C.mint);
+  lines(['А тут их встанет 24.', 'И это в один слой'], 1385, 84, 94, C.white, t, tD + 3.1, tE, { shadow: C.ink });
+  head('АНТИКОР СПРИНТ, 150–250 г/м²', 800, [1300, tE + 2.4], 'м²', 300, t, tE + 1.1, tF, C.yellow);
+  lines(['А это металл,', 'один слой'], 1395, 84, 94, C.white, t, tE + 1.5, tE + 3.25, { shadow: C.ink });
+  lines(['Но слоёв нужно 2–3.', 'Выйдет 270–650 м²'], 1395, 84, 94, C.white, t, tE + 3.5, tF, { shadow: C.ink });
   // F
   if (end) {
-    lines(['Вес один.', 'Метры разные'], 400, 130, 132, C.white, t, tF + .3, 99, { shadow: C.ink });
-    lines(['Смотрите на расход:', 'он в паспорте материала'], 1500, 76, 86, C.yellow, t, tF + 1.7, 99);
+    lines(['Вес один.', 'Метры разные'], 340, 124, 128, C.white, t, tF + .3, 99, { shadow: C.ink });
+    lines(['Смотрите на расход:', 'он в паспорте материала'], 1360, 74, 84, C.yellow, t, tF + 1.7, 99);
     g.textAlign = 'center'; [[-14, 13.5, TZ, 'топпинг'], [0, 13.5, 0, 'пропитка'], [FRX, 25, FRZ, 'металл']].forEach(([x, y, z, s], i) => { const p = back(prog(t, tF + 1.0 + i * .2, tF + 1.35 + i * .2)); if (p <= 0) return; const [u, v] = project(x, y, z); g.save(); g.translate(u, v); g.scale(p, p); g.font = font(44); const w = g.measureText(s).width + 48; g.fillStyle = C.white; g.beginPath(); g.roundRect(-w / 2, -56, w, 72, 36); g.fill(); g.beginPath(); g.moveTo(-14, 12); g.lineTo(14, 12); g.lineTo(0, 32); g.fill(); g.fillStyle = C.ink; g.fillText(s, 0, -4); g.restore(); });
-    const l = out(prog(t, tF + 2.2, tF + 2.6)); g.globalAlpha = l; g.drawImage(logo, 80, 1655, 230, 230 * logo.height / logo.width); g.globalAlpha = 1;
+    const l = out(prog(t, tF + 2.2, tF + 2.6)); g.globalAlpha = l; g.drawImage(logo, 80, 1490, 210, 230 * logo.height / logo.width); g.globalAlpha = 1;
   }
 };
 const logo = new Image();

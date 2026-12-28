@@ -177,9 +177,9 @@ function s1(t) {
   g.save(); g.beginPath(); g.rect(0, 0, 540 + (reach - cam.x) * cam.s, H); g.clip(); bridge(cam, C.red); g.restore();
   if (t > .1 && t < 1.7) splat(540 + (reach - cam.x) * cam.s, 990, t, 26, 240, C.red);
   train(cam, mix(-230, 330, prog(t, 1.2, 5)), t);
-  water(1336, t); boat(mix(180, 330, t / 5), 1470, 1.3, t); gull(mix(200, 420, t / 5), 930 + 20 * Math.sin(t * 2), 1, t); gull(mix(120, 330, t / 5), 1000, .7, t + 1);
+  water(1336, t); boat(mix(180, 330, t / 5), 1400, 1.0, t); gull(mix(200, 420, t / 5), 930 + 20 * Math.sin(t * 2), 1, t); gull(mix(120, 330, t / 5), 1000, .7, t + 1);
   rise(['МОСТ,', 'КОТОРЫЙ', 'КРАСИЛИ', 'ВЕЧНО'], 80, 420, 178, 148, [C.ink, C.ink, C.red, C.red], .35, t, { t1: 4.2 });
-  rise(['Форт-Бридж, Шотландия, 1890 год'], 80, 1610, 62, 60, C.paper, 1.5, t, { w: 700, fit: 920 });
+  rise(['Форт-Бридж, Шотландия, 1890 год'], 80, 1490, 62, 60, C.paper, 1.5, t, { w: 700, fit: 850 });
 }
 // 2. Маляр идёт вдоль моста, годы летят, за спиной краска снова сходит
 const T2 = 7.4;
@@ -202,16 +202,16 @@ function s2(t) {
   water(1300, t, camx * 3);
   if (t < 5.4) {
     const yr = Math.round(mix(1890, 1990, p)); g.save(); const q = back(prog(t, 0, .4)); g.translate(540, 540); g.scale(q, q); g.translate(-540, -540); text(String(yr), 540, 590, 400, C.paper, { align: 'center', shadow: C.teal }); g.restore();
-    rise(['Пока докрасишь', 'до одного края…'], 540, 1500, 118, 108, C.paper, .3, t, { align: 'center', t1: 5.1 });
+    rise(['Пока докрасишь', 'до одного края…'], 540, 1385, 104, 98, C.paper, .3, t, { align: 'center', t1: 5.1 });
   } else {
     const k = back(prog(t, 5.95, 6.3)); g.save(); g.translate(540, 560); g.rotate(-.07); g.scale(k, k); text('ОЙ.', 540 - 540, 60, 420, C.red, { align: 'center', shadow: C.ink }); g.restore();
-    rise(['…начало уже снова', 'пора красить'], 540, 1500, 118, 108, C.paper, 5.5, t, { align: 'center' });
+    rise(['…начало уже снова', 'пора красить'], 540, 1385, 104, 98, C.paper, 5.5, t, { align: 'center' });
   }
 }
 // 3. Поговорка: буквы красятся по кругу
 function s3(t) {
   g.fillStyle = C.mustard; g.fillRect(0, 0, W, H); rays(540, 980, -t * .1, 'rgba(244,228,196,.3)');
-  const L = [['«ЭТО КАК', 560], ['КРАСИТЬ', 800], ['ФОРТ-', 1040], ['БРИДЖ»', 1280]];
+  const L = [['«ЭТО КАК', 470], ['КРАСИТЬ', 710], ['ФОРТ-', 950], ['БРИДЖ»', 1190]];
   const row = clamp(t / 3.5) * 4.0, cur = Math.min(3, Math.floor(row)), fx = row >= 4 ? 1 : row - cur;
   L.forEach(([s, y], i) => {
     const size = Math.min(330, fitFont(s, 920, 400)), head = i < cur ? 1 : i === cur ? fx : 0; g.font = font(size);
@@ -220,7 +220,7 @@ function s3(t) {
     if (head > 0) { const gr = g.createLinearGradient(80, 0, 80 + w, 0), fade = clamp((age - 1.9) / 1.2); gr.addColorStop(0, fade > 0 ? `rgba(201,63,41,${1 - fade})` : C.red); gr.addColorStop(clamp(head - .001), fade > 0 ? `rgba(201,63,41,${1 - fade * .7})` : C.red); gr.addColorStop(head, 'rgba(201,63,41,0)'); text(s, 80, y, size, gr); }
     if (i === cur && t < 3.5) { painter(80 + w * head + 4, y + 12, .95, t, 'work', y - 330); splat(80 + w * head + 40, y - 90, t, 10, 110, C.red); }
   });
-  rise(['Так британцы говорят о работе,', 'у которой нет конца'], 80, 1460, 78, 80, C.ink, .5, t, { w: 700, fit: 920 });
+  rise(['Так британцы говорят о работе,', 'у которой нет конца'], 80, 1350, 74, 80, C.ink, .5, t, { w: 700, fit: 850 });
 }
 // 4. Заклёпки и монета
 function s4(t) {
@@ -235,15 +235,15 @@ function s4(t) {
     text(spaced(v), 540, 610, fitFont('6 500 000', 850, 268), C.red, { align: 'center' }); text('заклёпок в мосту', 540, 735, 118, C.ink, { align: 'center' }); g.globalAlpha = 1;
   } else {
     const q = t - 3.05, r = 330 * back(prog(q, 0, .5)), spin = Math.cos(q < 1.5 ? (1 - out(q / 1.5)) * 15 : .45 * Math.sin((q - 1.5) * 2.6));
-    g.save(); g.translate(540, 780 - 60 * Math.sin(clamp(q / 1.1) * Math.PI)); // рваное пятно без краски
+    g.save(); g.translate(540, 700 - 60 * Math.sin(clamp(q / 1.1) * Math.PI)); // рваное пятно без краски
     g.fillStyle = C.steel; g.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * 6.283, R = r * 1.28 * (1 + .13 * (rnd(i % 40) - .5) * 2); g.lineTo(R * Math.cos(a), R * Math.sin(a) + 20); } g.fill();
     g.fillStyle = '#6E3E1E'; g.beginPath(); g.ellipse(10, 16, Math.max(12, r * Math.abs(spin)), r, 0, 0, 7); g.fill();
     g.scale(Math.max(.03, Math.abs(spin)), 1); g.fillStyle = '#C67B35'; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.strokeStyle = '#8A4F22'; g.lineWidth = 12; g.beginPath(); g.arc(0, 0, r * .88, 0, 7); g.stroke();
     g.setLineDash([4, 16]); g.lineWidth = 16; g.beginPath(); g.arc(0, 0, r * .94, 0, 7); g.stroke(); g.setLineDash([]);
     if (r > 50) { g.textBaseline = 'alphabetic'; text('1', 0, r * .3, r * 1.15, '#8A4F22', { align: 'center' }); text('ПЕННИ', 0, r * .62, r * .32, '#8A4F22', { align: 'center' }); }
     g.restore();
-    const b = back(prog(q, .35, .75)); g.fillStyle = C.paper; g.fillRect(0, mix(H, 1240, b), W, 330); 
-    rise(['Под краской нашли монеты.', 'Похоже, маляры оставляли', 'их на память'], 80, 1335, 104, 96, [C.red, C.ink, C.ink], .6, q, { fit: 920 });
+    const b = back(prog(q, .35, .75)); g.fillStyle = C.paper; g.fillRect(0, mix(H, 1150, b), W, 330); 
+    rise(['Под краской нашли монеты.', 'Похоже, маляры оставляли', 'их на память'], 80, 1242, 100, 96, [C.red, C.ink, C.ink], .6, q, { fit: 870 });
   }
 }
 // 5. 2011: счистили до стали и покрасили в три слоя
@@ -258,17 +258,17 @@ function s5(t) {
   st.push([1500, C.rust]); bridge(cam, alongX(st));
   if (t < 1.5) splat(540 + blast * cam.s, 960, t, 40, 260, C.paper);
   if (t > 1.4 && t < 3.5) splat(540 + l3 * cam.s, 940, t, 20, 200, C.red);
-  water(1246, t); boat(900, 1325, .95, t);
+  water(1246, t); boat(900, 1285, .7, t);
   if (t > 3.4) { const q = back(prog(t, 3.5, 4)); painter(540, 1240 - 112 * cam.s - (1 - q) * 500 + 0, 1.25, t, 'tea'); }
   text('2011', 540, mix(-100, 545, back(prog(t, 0, .4))), 360, C.paper, { align: 'center', shadow: C.teal, alpha: 1 - prog(t, 3.2, 3.5) });
-  const L = (s, a, b) => rise(s, 540, 1500, 112, 104, C.paper, a, t, { align: 'center', t1: b, fit: 960 });
+  const L = (s, a, b) => rise(s, 540, 1395, 104, 98, C.paper, a, t, { align: 'center', t1: b, fit: 960 });
   L(['Старую краску сняли', 'до самой стали'], .15, 1.5); L(['И покрасили заново', 'в три слоя'], 1.7, 3.3); L(['Хватит на 25 лет.', 'Можно и чаю попить'], 3.55);
 }
 // 6. Развязка: наш автозавод больше
 const photo = new Image();
 function s6(t) {
   g.fillStyle = C.red; g.fillRect(0, 0, W, H); rays(540, 900, t * .07, 'rgba(241,172,51,.28)');
-  const m = 1.62, A = Math.sqrt(230000) * m, B = Math.sqrt(283661) * m, bx = 108, by = 1375;
+  const m = 1.36, A = Math.sqrt(230000) * m, B = Math.sqrt(283661) * m, bx = 108, by = 1245;
   const q = back(prog(t, 1.7, 2.2)), a = back(prog(t, .1, .6));
   if (q > 0) { g.save(); g.translate(bx + B / 2, by - B / 2); g.rotate((1 - q) * -.25); g.scale(q, q); g.fillStyle = C.ink; g.fillRect(-B / 2 + 14, -B / 2 + 16, B, B); const s = photo.height; g.drawImage(photo, photo.width * .2, 0, s, s, -B / 2, -B / 2, B, B); g.lineWidth = 12; g.strokeStyle = C.paper; g.strokeRect(-B / 2, -B / 2, B, B); g.restore(); }
   g.save(); g.translate(bx, by); g.scale(a, a); const fade = prog(t, 1.7, 2.1);
@@ -277,8 +277,8 @@ function s6(t) {
   g.setLineDash([22, 14]); g.lineWidth = 9; g.strokeStyle = C.mustard; g.strokeRect(0, -A, A, A); g.setLineDash([]); g.restore();
   rise(['Столько стали', 'на мосту: 230 000 м²'], 80, 370, 112, 102, C.paper, .3, t, { t1: 1.6, fit: 920 });
   if (t > 1.85) { rise(['А это наш автозавод'], 80, 335, 84, 100, C.paper, 1.9, t, { fit: 920 }); text(spaced(mix(230000, 283661, out(prog(t, 1.9, 2.9)))) + ' м²', 76, 462, 150, C.mustard, { shadow: C.ink }); }
-  rise(['Справились за 16 месяцев,', 'а не за сто лет'], 80, 1478, 88, 84, C.paper, 2.7, t, { fit: 920 });
-  const l = out(prog(t, 3.2, 3.6)); g.globalAlpha = l; g.drawImage(logo, 80, 1620, 230, 250 * logo.height / logo.width); g.globalAlpha = 1;
+  rise(['Справились за 16 месяцев,', 'а не за сто лет'], 80, 1352, 84, 82, C.paper, 2.7, t, { fit: 850 });
+  const l = out(prog(t, 3.2, 3.6)); g.globalAlpha = l; g.drawImage(logo, 80, 1478, 210, 250 * logo.height / logo.width); g.globalAlpha = 1;
 }
 const logo = new Image();
 
